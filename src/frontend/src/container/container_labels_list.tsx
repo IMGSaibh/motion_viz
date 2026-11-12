@@ -68,6 +68,7 @@ export function ContainerLabelsList() {
   return (
     <PresenterLabelList
       lable_list={labels}
+      is_motion_loaded={selected_motion !== null}
       delete_label_from_list_on_click={delete_label_from_list_on_click}
       delete_label_list_on_click={delete_label_list_on_click}
       remove_generated_labels_on_click={remove_generated_labels_on_click}

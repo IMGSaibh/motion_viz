@@ -65,6 +65,7 @@ function build_method_histogram(labels: ErgoLabel[], method: MethodHistogram['me
 
 type Props = {
   lable_list: ErgoLabel[];
+  is_motion_loaded: boolean;
   delete_label_from_list_on_click?: (id: string) => void;
   delete_label_list_on_click?: () => void;
   remove_generated_labels_on_click?: () => void;
@@ -175,11 +176,13 @@ export function PresenterLabelList(props: Props) {
           )}
         </Box>
       </Collapse>
-      <WidgetLabelList
-        labels={props.lable_list}
-        delete_label_from_list_on_click={props.delete_label_from_list_on_click}
-        toggle_list={true}
-      />
+      {!props.is_motion_loaded && (
+        <WidgetLabelList
+          labels={props.lable_list}
+          delete_label_from_list_on_click={props.delete_label_from_list_on_click}
+          toggle_list={true}
+        />
+      )}
     </Box>
   );
 }
