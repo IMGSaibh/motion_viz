@@ -43,7 +43,7 @@ export function PresenterTopbar(props: Props) {
   return (
     <>
       {/* Menu: Topbar */}
-      <AppBar>
+      <AppBar position="static">
         <Toolbar>
           <Container maxWidth={false} disableGutters>
             <Stack direction="row" alignItems="center" flexWrap="nowrap">
