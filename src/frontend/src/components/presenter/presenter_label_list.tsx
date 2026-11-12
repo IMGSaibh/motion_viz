@@ -1,8 +1,67 @@
 import { WidgetLabelList } from '@/components/widgets/widget_label_list';
-import { Box, Button, Grid } from '@mui/material';
+import { Box, Button, Collapse, Grid, Typography } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import DeleteIcon from '@mui/icons-material/Delete';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import { useState } from 'react';
 import type { ErgoLabel } from '@/domain/datatypes';
+import { get_label_image_by_feature_id } from '@/Assets/label_images';
+
+type HistogramBar = {
+  label: string;
+  count: number;
+  prevalence: number;
+};
+
+type MethodHistogram = {
+  method: 'OWAS' | 'RULA';
+  total: number;
+  bars: HistogramBar[];
+};
+
+const CATEGORY_LABELS: Record<string, string> = {
+  CAT_BACK: 'Back',
+  CAT_ARMS: 'Arms',
+  CAT_LEGS: 'Legs',
+  CAT_UPPERARM: 'Upper arm',
+  CAT_LOWERARM: 'Lower arm',
+  CAT_WRIST: 'Wrist',
+  CAT_NECK: 'Neck',
+  CAT_TRUNK: 'Trunk',
+};
+
+function build_method_histogram(labels: ErgoLabel[], method: MethodHistogram['method']): MethodHistogram {
+  const method_labels = labels.filter((label) => label.ergo_method?.toUpperCase() === method);
+  const buckets = new Map<string, { label: string; count: number }>();
+
+  method_labels.forEach((label) => {
+    const categories = [...(label.categories ?? [])].sort((a, b) => a.id - b.id || a.name.localeCompare(b.name));
+    const parts = categories.map((category) => {
+      const features = [...category.features].sort((a, b) => a.id - b.id);
+      const feature_ids = features.map((feature) => feature.id);
+      const feature_names = features.map(
+        (feature) => get_label_image_by_feature_id(method, category.name, feature.id)?.name.trim() ?? String(feature.id),
+      );
+      return {
+        signature: `${category.name}:${feature_ids.join(',')}`,
+        label: `${CATEGORY_LABELS[category.name] ?? category.name}: ${feature_names.join(', ') || 'Unspecified'}`,
+      };
+    });
+    const signature = parts.map((part) => part.signature).join('|') || 'unspecified';
+    const display_label = parts.map((part) => part.label).join(' · ') || 'Unspecified label';
+    const existing = buckets.get(signature);
+    if (existing) existing.count += 1;
+    else buckets.set(signature, { label: display_label, count: 1 });
+  });
+
+  return {
+    method,
+    total: method_labels.length,
+    bars: [...buckets.values()]
+      .map((bucket) => ({ ...bucket, prevalence: bucket.count / method_labels.length }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+  };
+}
 
 type Props = {
   lable_list: ErgoLabel[];
@@ -21,6 +80,11 @@ type Props = {
  * hooks, or label context.
  */
 export function PresenterLabelList(props: Props) {
+  const [histogram_open, set_histogram_open] = useState(false);
+  const histograms = histogram_open
+    ? (['OWAS', 'RULA'] as const).map((method) => build_method_histogram(props.lable_list, method))
+    : [];
+
   return (
     <Box
       sx={(theme) => ({
@@ -45,8 +109,72 @@ export function PresenterLabelList(props: Props) {
             <SaveIcon fontSize="small" sx={{ mr: '0.5rem' }} />
             Save Label-List
           </Button>
+          <Button
+            onClick={() => set_histogram_open((open) => !open)}
+            aria-expanded={histogram_open}
+            aria-controls="label-histogram"
+            startIcon={<BarChartIcon />}
+            sx={{ flex: '1 1 180px', minWidth: 0 }}
+          >
+            {histogram_open ? 'Hide label histogram' : 'Show label histogram'}
+          </Button>
         </Grid>
       </Grid>
+      <Collapse in={histogram_open}>
+        <Box
+          id="label-histogram"
+          component="section"
+          aria-label="Label prevalence histogram"
+          sx={(theme) => ({
+            p: 1.5,
+            borderBottom: `1px solid ${theme.palette.wip_color_theme[200]}`,
+          })}
+        >
+          {histograms.every((histogram) => histogram.total === 0) ? (
+            <Typography variant="body2">No OWAS or RULA labels to plot.</Typography>
+          ) : (
+            histograms
+              .filter((histogram) => histogram.total > 0)
+              .map((histogram) => (
+                <Box key={histogram.method} sx={{ mb: 2, '&:last-child': { mb: 0 } }}>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                    {histogram.method} ({histogram.total} labels)
+                  </Typography>
+                  {histogram.bars.map((bar) => (
+                    <Box key={bar.label} sx={{ mb: 1 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
+                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                          {bar.label}
+                        </Typography>
+                        <Typography variant="caption" sx={{ flexShrink: 0 }}>
+                          {bar.count} ({new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(bar.prevalence)})
+                        </Typography>
+                      </Box>
+                      <Box
+                        role="img"
+                        aria-label={`${bar.label}: ${bar.count} labels`}
+                        sx={(theme) => ({
+                          height: 10,
+                          bgcolor: theme.palette.wip_color_theme[200],
+                          borderRadius: 0.5,
+                          overflow: 'hidden',
+                        })}
+                      >
+                        <Box
+                          sx={(theme) => ({
+                            width: `${bar.prevalence * 100}%`,
+                            height: '100%',
+                            bgcolor: theme.palette.primary.main,
+                          })}
+                        />
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
+              ))
+          )}
+        </Box>
+      </Collapse>
       <WidgetLabelList
         labels={props.lable_list}
         delete_label_from_list_on_click={props.delete_label_from_list_on_click}
