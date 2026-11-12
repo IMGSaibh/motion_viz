@@ -9,6 +9,7 @@ import { get_label_image_by_feature_id } from '@/Assets/label_images';
 
 type HistogramBar = {
   label: string;
+  code: string;
   count: number;
   prevalence: number;
 };
@@ -32,7 +33,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 function build_method_histogram(labels: ErgoLabel[], method: MethodHistogram['method']): MethodHistogram {
   const method_labels = labels.filter((label) => label.ergo_method?.toUpperCase() === method);
-  const buckets = new Map<string, { label: string; count: number }>();
+  const buckets = new Map<string, { label: string; code: string; count: number }>();
 
   method_labels.forEach((label) => {
     const categories = [...(label.categories ?? [])].sort((a, b) => a.id - b.id || a.name.localeCompare(b.name));
@@ -49,9 +50,13 @@ function build_method_histogram(labels: ErgoLabel[], method: MethodHistogram['me
     });
     const signature = parts.map((part) => part.signature).join('|') || 'unspecified';
     const display_label = parts.map((part) => part.label).join(' · ') || 'Unspecified label';
+    const code = categories.map((category) => {
+      const feature_ids = [...category.features].map((feature) => feature.id).sort((a, b) => a - b);
+      return feature_ids.join('+') || '0';
+    }).join('-') || '—';
     const existing = buckets.get(signature);
     if (existing) existing.count += 1;
-    else buckets.set(signature, { label: display_label, count: 1 });
+    else buckets.set(signature, { label: display_label, code, count: 1 });
   });
 
   return {
@@ -144,9 +149,14 @@ export function PresenterLabelList(props: Props) {
                   {histogram.bars.map((bar) => (
                     <Box key={bar.label} sx={{ mb: 1 }}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
-                        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                          {bar.label}
-                        </Typography>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                            {bar.label}
+                          </Typography>
+                          <Typography component="code" variant="caption" color="text.secondary">
+                            Code: {bar.code}
+                          </Typography>
+                        </Box>
                         <Typography variant="caption" sx={{ flexShrink: 0 }}>
                           {bar.count} ({new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(bar.prevalence)})
                         </Typography>
