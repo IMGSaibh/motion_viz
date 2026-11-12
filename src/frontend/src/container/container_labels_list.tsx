@@ -11,7 +11,6 @@ import {
 } from '@/context/context_slider_label_list';
 import { use_snackbar_ctx } from '@/context/context_snackbar';
 import { use_three_js_engine_ctx } from '@/context/context_three_js_engine';
-import { useDownloadLabels } from '@/hooks/use_download_labels';
 import { useSaveLabels } from '@/hooks/use_save_labels';
 
 function get_error_message(error: unknown, fallback: string): string {
@@ -34,7 +33,6 @@ export function ContainerLabelsList() {
   const { set_owas_selected, set_rula_selected } = use_ergo_methods_cxt();
   const { success, warning, error } = use_snackbar_ctx();
   const save_labels = useSaveLabels();
-  const labels_download = useDownloadLabels();
 
   const delete_label_from_list_on_click = useCallback(
     (id: string) => {
@@ -67,15 +65,6 @@ export function ContainerLabelsList() {
     }
   }, [error, labels, save_labels, selected_motion, success, warning]);
 
-  const download_labels_on_click = useCallback(async () => {
-    try {
-      const result = await labels_download.mutateAsync();
-      success(`Labels downloaded successfully (${result.file_name})`);
-    } catch (requestError: unknown) {
-      error(get_error_message(requestError, 'Failed to download labels'));
-    }
-  }, [error, labels_download, success]);
-
   return (
     <PresenterLabelList
       lable_list={labels}
@@ -83,8 +72,6 @@ export function ContainerLabelsList() {
       delete_label_list_on_click={delete_label_list_on_click}
       remove_generated_labels_on_click={remove_generated_labels_on_click}
       save_label_list_on_click={save_label_list_on_click}
-      download_labels_on_click={download_labels_on_click}
-      download_is_pending={labels_download.isPending}
     />
   );
 }
