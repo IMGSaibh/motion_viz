@@ -12,11 +12,13 @@ type HistogramBar = {
   code: string;
   count: number;
   prevalence: number;
+  frames: number;
 };
 
 type MethodHistogram = {
   method: 'OWAS' | 'RULA';
   total: number;
+  max_frames: number;
   bars: HistogramBar[];
 };
 
@@ -33,7 +35,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 function build_method_histogram(labels: ErgoLabel[], method: MethodHistogram['method']): MethodHistogram {
   const method_labels = labels.filter((label) => label.ergo_method?.toUpperCase() === method);
-  const buckets = new Map<string, { label: string; code: string; count: number }>();
+  const buckets = new Map<string, { label: string; code: string; count: number; frames: number }>();
 
   method_labels.forEach((label) => {
     const categories = [...(label.categories ?? [])].sort((a, b) => a.id - b.id || a.name.localeCompare(b.name));
@@ -54,17 +56,25 @@ function build_method_histogram(labels: ErgoLabel[], method: MethodHistogram['me
       const feature_ids = [...category.features].map((feature) => feature.id).sort((a, b) => a - b);
       return feature_ids.join('+') || '0';
     }).join('-') || '—';
+    const frame_sum = Math.abs(label.end_frame - label.start_frame) + 1;
     const existing = buckets.get(signature);
-    if (existing) existing.count += 1;
-    else buckets.set(signature, { label: display_label, code, count: 1 });
+    if (existing) {
+      existing.count += 1;
+      existing.frames += frame_sum;
+    } else {
+      buckets.set(signature, { label: display_label, code, count: 1, frames: frame_sum });
+    }
   });
+
+  const bars = [...buckets.values()]
+    .map((bucket) => ({ ...bucket, prevalence: bucket.count / method_labels.length }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
   return {
     method,
     total: method_labels.length,
-    bars: [...buckets.values()]
-      .map((bucket) => ({ ...bucket, prevalence: bucket.count / method_labels.length }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+    max_frames: Math.max(0, ...bars.map((bar) => bar.frames)),
+    bars,
   };
 }
 
@@ -147,38 +157,62 @@ export function PresenterLabelList(props: Props) {
                     {histogram.method} ({histogram.total} labels)
                   </Typography>
                   {histogram.bars.map((bar) => (
-                    <Box key={bar.label} sx={{ mb: 1 }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                            {bar.label}
-                          </Typography>
-                          <Typography component="code" variant="caption" color="text.secondary">
-                            Code: {bar.code}
+                    <Box key={bar.label} sx={{ mb: 1.5 }}>
+                      <Typography variant="caption" sx={{ overflowWrap: 'anywhere', lineHeight: 1.2 }}>
+                        {bar.label}
+                      </Typography>
+                      <Typography
+                        component="code"
+                        variant="body2"
+                        color="text.primary"
+                        sx={{ display: 'block', lineHeight: 1.2, fontWeight: 600 }}
+                      >
+                        Code: {bar.code}
+                      </Typography>
+                      {[
+                        {
+                          key: 'prevalence',
+                          value: `${bar.count} (${new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(bar.prevalence)})`,
+                          width: bar.prevalence * 100,
+                        },
+                        {
+                          key: 'frames',
+                          value: new Intl.NumberFormat().format(bar.frames),
+                          width: histogram.max_frames > 0 ? (bar.frames / histogram.max_frames) * 100 : 0,
+                        },
+                      ].map((metric) => (
+                        <Box
+                          key={metric.key}
+                          role="img"
+                          aria-label={`${bar.label}, ${metric.key}: ${metric.value}`}
+                          sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.35 }}
+                        >
+                          <Box
+                            sx={{
+                              flex: 1,
+                              minWidth: 0,
+                              height: 8,
+                              bgcolor: 'action.hover',
+                              borderRadius: 0.5,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <Box
+                              sx={(theme) => ({
+                                width: `${metric.width}%`,
+                                height: '100%',
+                                bgcolor: metric.key === 'prevalence' ? theme.palette.primary.main : theme.palette.secondary.main,
+                              })}
+                            />
+                          </Box>
+                          <Typography
+                            variant="caption"
+                            sx={{ width: 96, flexShrink: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {metric.value}
                           </Typography>
                         </Box>
-                        <Typography variant="caption" sx={{ flexShrink: 0 }}>
-                          {bar.count} ({new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(bar.prevalence)})
-                        </Typography>
-                      </Box>
-                      <Box
-                        role="img"
-                        aria-label={`${bar.label}: ${bar.count} labels`}
-                        sx={(theme) => ({
-                          height: 10,
-                          bgcolor: theme.palette.wip_color_theme[200],
-                          borderRadius: 0.5,
-                          overflow: 'hidden',
-                        })}
-                      >
-                        <Box
-                          sx={(theme) => ({
-                            width: `${bar.prevalence * 100}%`,
-                            height: '100%',
-                            bgcolor: theme.palette.primary.main,
-                          })}
-                        />
-                      </Box>
+                      ))}
                     </Box>
                   ))}
                 </Box>
