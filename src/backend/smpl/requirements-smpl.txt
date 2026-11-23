@@ -1,0 +1,11 @@
+# Isolated CPU fitting environment; does not change the application's dependencies.
+# Install CPU PyTorch separately from https://download.pytorch.org/whl/cpu.
+numpy==2.5.5
+scipy==1.18.1
+smplx==0.1.28
+configargparse==1.9.0
+configparser==7.3.0
+PyYAML==6.0.3
+tqdm==4.70.1
+trimesh==5.2.1
+torchgeometry==0.1.2

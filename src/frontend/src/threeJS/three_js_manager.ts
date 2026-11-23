@@ -107,13 +107,19 @@ export class ThreeJSEngine {
         break;
 
       case 'npy':
-        this.npy_loader = new NPY_loader(this.scene);
-        await this.npy_loader.load_npy_animation(fileUrl);
-
-        const skeletonPath = fileUrl.replace('/data/npy/', '/data/skeletons/').replace(/\.npy$/i, '.json');
-        await this.npy_loader.create_skeleton(skeletonPath);
-        this.npy_player = new NPY_Player(this.npy_loader);
-        this.loop.updatables.push(this.npy_player.npy_player_object);
+        const loader = new NPY_loader(this.scene);
+        this.npy_loader = loader;
+        try {
+          await loader.load_npy_animation(fileUrl);
+          const skeletonPath = fileUrl.replace('/data/npy/', '/data/skeletons/').replace(/\.npy$/i, '.json');
+          await loader.create_skeleton(skeletonPath);
+          this.npy_player = new NPY_Player(loader);
+          this.loop.updatables.push(this.npy_player.npy_player_object);
+        } catch (error) {
+          loader.dispose();
+          if (this.npy_loader === loader) this.npy_loader = null;
+          throw error;
+        }
         break;
     }
   }
@@ -207,11 +213,17 @@ export class ThreeJSEngine {
   }
 
   cleanup_player() {
+    // Also cancel an in-flight NPY/SMPL load before a player has been created.
+    if (this.npy_loader && !this.npy_player) {
+      this.npy_loader.dispose();
+      this.npy_loader = null;
+    }
     // Dispose both playback state and the scene resources created by its matching loader.
     if (this.npy_player) {
       this.npy_player.dispose();
       this.npy_loader?.dispose();
       this.npy_player = null;
+      this.npy_loader = null;
     } else if (this.bvh_player) {
       this.bvh_player.dispose();
       this.bvh_loader?.dispose();

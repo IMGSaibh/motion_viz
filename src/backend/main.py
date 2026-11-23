@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from backend.api import api_list_files
 from backend.api import api_file_upload
@@ -7,11 +10,21 @@ from backend.api import api_motionstack
 from backend.api import api_save_labels
 from backend.api import api_download_labels
 from backend.api import api_label_load
+from backend.api import api_smpl_conversion
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        await run_in_threadpool(api_smpl_conversion.service.shutdown)
+
+
+app = FastAPI(lifespan=lifespan)
 
 # Development CORS allows the Vite frontend to call the API directly.
 app.add_middleware(
@@ -47,6 +60,7 @@ app.include_router(api_motionstack.router, prefix="/api_motionstack")
 app.include_router(api_save_labels.router, prefix="/api_save_labels")
 app.include_router(api_download_labels.router, prefix="/api_download_labels")
 app.include_router(api_label_load.router, prefix="/api_label_load")
+app.include_router(api_smpl_conversion.router, prefix="/api_smpl_conversion")
 
 
 

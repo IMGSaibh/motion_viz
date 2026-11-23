@@ -9,6 +9,7 @@ dist/
 build/
 .env
 .venv/
+.venv-smpl/
 venv/
 *.log
 *.sqlite3
@@ -42,10 +43,14 @@ dist/
 
 # === motion-viz files ===
 /data/
+/src/backend/models_smplx_v1_1/
+/src/backend/vposer_v1_0/
 
 
 # === test-files ===
 test*.py
+!src/backend/tests/test_smpl_pipeline.py
+!src/backend/tests/test_smpl_conversion.py
 
 # === cluster (non-volatile) cache files
 *_model.pkl
