@@ -13,6 +13,8 @@ import { useMotionstackConversion } from '@/hooks/use_motionstack_conversion';
 import { useLoadLabels } from '@/hooks/use_load_labels';
 import { create_empty_rula_selection } from '@/domain/label_logic';
 import { useStartTraining } from '@/hooks/use_start_training';
+import { useSmplConversion } from '@/hooks/use_smpl_conversion';
+import type { SmplConversionOptions } from '@/domain/smpl_conversion';
 
 function get_error_message(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -56,6 +58,7 @@ export function ContainerTopbar() {
   const motionstack_conversion = useMotionstackConversion();
   const load_labels = useLoadLabels();
   const start_training = useStartTraining();
+  const smpl_conversion = useSmplConversion();
 
   const { frame_slider_value, set_frame_slider_value } = use_frame_slider_context();
   const clear_slider_label_list = use_clear_label_list_ctx();
@@ -172,6 +175,14 @@ export function ContainerTopbar() {
     }
   }
 
+  async function handle_start_smpl_conversion(options: SmplConversionOptions): Promise<void> {
+    try {
+      await smpl_conversion.start.mutateAsync(options);
+    } catch (requestError: unknown) {
+      error(get_error_message(requestError, 'Could not start SMPL-X conversion'));
+    }
+  }
+
   function handle_descriptor_type_selected(descriptor_type: string) {
     set_descriptor_type_selected(descriptor_type || null);
   }
@@ -181,6 +192,14 @@ export function ContainerTopbar() {
 
   return (
     <PresenterTopbar
+      smpl_conversion={{
+        status: smpl_conversion.status.data,
+        is_loading: smpl_conversion.status.isPending,
+        is_starting: smpl_conversion.start.isPending,
+        error: smpl_conversion.start.error?.message ?? smpl_conversion.status.error?.message ?? null,
+        on_start: handle_start_smpl_conversion,
+        on_retry: () => { void smpl_conversion.status.refetch(); },
+      }}
       file_dialog_reference={file_dialog_reference}
       file_dialog_on_change={handle_file_dialog_on_change}
       file_upload_is_pending={file_upload.isPending}

@@ -2,6 +2,7 @@ import npyjs from 'npyjs';
 import * as THREE from 'three';
 import { Text } from 'troika-three-text';
 import { JointCoordsystemLocal } from '@/threeJS/components/JointCoordSystemLocal';
+import { SMPL_loader } from '@/threeJS/motion_loader/smpl_loader';
 
 type HierarchyTuple = [number, number];
 
@@ -21,6 +22,8 @@ export interface SkeletonData {
  * here, and release every newly owned Three.js resource in `dispose()`.
  */
 export class NPY_loader {
+  private readonly smpl_loader: SMPL_loader;
+  private readonly load_controller = new AbortController();
   npy_motion: THREE.Group;
   numpy_data: any;
   currentFrame: number;
@@ -40,6 +43,7 @@ export class NPY_loader {
   // joint_orientations: any[];
 
   constructor(scene: THREE.Scene) {
+    this.smpl_loader = new SMPL_loader(scene);
     this.npy_motion = new THREE.Group();
     this.npy_motion.name = 'npy_motion';
 
@@ -62,8 +66,10 @@ export class NPY_loader {
 
   async load_npy_animation(file_url: string) {
     const loader = new npyjs();
-    const response = await fetch(file_url);
+    const response = await fetch(file_url, { signal: this.load_controller.signal });
+    if (!response.ok) throw new Error(`Motion request failed: ${response.status}`);
     const arrayBuffer = await response.arrayBuffer();
+    this.load_controller.signal.throwIfAborted();
     const parsed_npy = loader.parse(arrayBuffer);
 
     this.npy_motion.name = file_url;
@@ -71,6 +77,20 @@ export class NPY_loader {
     const [frameCount, jointCount, _] = parsed_npy.shape;
     this.frameCount = frameCount;
     this.jointCount = jointCount;
+
+    // An optional baked mesh accompanies the original motion without changing its identity.
+    try {
+      const meshFps = await this.smpl_loader.load(
+        file_url.replace(/\.npy$/i, '.smpl.json'),
+        frameCount,
+        this.load_controller.signal,
+      );
+      this.load_controller.signal.throwIfAborted();
+      if (meshFps !== null) this.fps = meshFps;
+    } catch (error) {
+      this.smpl_loader.dispose();
+      throw error;
+    }
 
     this.joint_indices_names = Array.from({ length: jointCount }, () => new Text());
 
@@ -83,10 +103,13 @@ export class NPY_loader {
   }
 
   async create_skeleton(skeletonPath: string, renderer = null) {
-    const response = await fetch(skeletonPath);
+    const response = await fetch(skeletonPath, { signal: this.load_controller.signal });
+    if (!response.ok) throw new Error(`Skeleton request failed: ${response.status}`);
     const skeleton_json = await response.json();
+    this.load_controller.signal.throwIfAborted();
     this._create_joints();
     this._create_bones(skeleton_json);
+    this.update_skeleton(0);
   }
 
   _create_joints() {
@@ -157,6 +180,7 @@ export class NPY_loader {
   }
 
   update_skeleton(frameIdx: number) {
+    this.smpl_loader.update(frameIdx);
     const y_axis = new THREE.Vector3(0, 1, 0);
     const direction = new THREE.Vector3();
     const middle_point = new THREE.Vector3();
@@ -210,6 +234,8 @@ export class NPY_loader {
   }
 
   dispose() {
+    this.load_controller.abort();
+    this.smpl_loader.dispose();
     if (!this.npy_motion) return;
 
     // Release GPU resources owned by this loader.

@@ -5,8 +5,10 @@ import { WidgetMotionTraining } from '@/components/widgets_topbar/widget_motion_
 import { WidgetListFiles } from '@/components/widgets_topbar/widget_list_motion_files';
 import { AppBar, Toolbar, Stack, Box, Container } from '@mui/material';
 import { WidgetHotkeyProfile } from '@/components/widgets_topbar/widget_hotkey_profile';
+import { WidgetSmplConversion, type WidgetSmplConversionProps } from '@/components/widgets_topbar/widget_smpl_conversion';
 
 type Props = {
+  smpl_conversion: WidgetSmplConversionProps;
   file_dialog_reference: React.RefObject<HTMLInputElement | null>;
   file_dialog_on_change: (e: React.ChangeEvent<HTMLInputElement>) => void;
   file_upload_is_pending: boolean;
@@ -48,8 +50,8 @@ export function PresenterTopbar(props: Props) {
           <Container maxWidth={false} disableGutters>
             <Stack direction="row" alignItems="center" flexWrap="nowrap">
               {/* LEFT: Buttons */}
-              <Stack direction="row" spacing={2} alignItems="center" flexWrap="nowrap">
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Stack direction="row" spacing={2} alignItems="center" flexWrap="nowrap" sx={{ minWidth: 0, flex: 1 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
                   <WidgetHotkeyProfile />
                   <WidgetFileOperations
                     {...{
@@ -67,6 +69,7 @@ export function PresenterTopbar(props: Props) {
                       descriptor_type_list_on_open: props.descriptor_type_list_on_open,
                     }}
                   />
+                  <WidgetSmplConversion {...props.smpl_conversion} />
                   <WidgetMotionTraining
                     {...{
                       files_for_training: props.files_for_training
