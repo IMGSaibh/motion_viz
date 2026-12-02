@@ -84,7 +84,7 @@ The extra `_aligned`, `_orientation` and `_corrected` NPY test variants and thei
 skeleton definitions have been archived under `data/smpl_fits/andy_debug/`.
 Only `andy_60_re_smpl_preview.npy` remains in the file selection. Mesh binaries
 referenced by that preview remain available in `data/npy/`.
-An example CPU command for the preview is:
+This CPU example requires a separately created joint mapping (see the mapping instructions below):
 
 ```powershell
 $env:OMP_NUM_THREADS = '4'
@@ -95,14 +95,12 @@ $env:MKL_NUM_THREADS = '4'
   --source-handedness left `
   --repo data/smpl_tools/smplifyx-skeleton `
   --config src/backend/smpl/fit_smplx_cpu.yaml `
-  --mapping src/backend/smpl/andy_joint_mapping.json `
+  --mapping C:/path/to/joint_mapping.json `
   --output data/smpl_fits/preview_cpu_corrected
 ```
 
 The command intentionally refuses to overwrite the completed preview. Use a
-fresh motion/output name for another experiment. The committed mapping matches
-the joint IDs/names of `data/skeletons/andy_60_re.json`, including approximate
-spine correspondences; it is not a universal mapping for other skeletons.
+fresh motion/output name for another experiment. Create the mapping from the joint IDs/names in the corresponding skeleton definition, as described below.
 
 The corrected preview completed with no failed frames in about 40 seconds on
 this CPU. Across its 22 mapped joints per frame, mean position error was 3.65 cm
@@ -112,7 +110,7 @@ in `data/smpl_fits/preview_cpu_corrected/validation.json` and `preview.png`.
 
 ## Complete recordings: bhand_pull
 
-For full recordings, use the batch fitter from the repository root:
+For full recordings, use the batch fitter from the repository root with a separately created joint mapping:
 
 ```powershell
 $env:PYTHONPATH = 'src'
@@ -122,14 +120,14 @@ $env:PYTHONPATH = 'src'
   --source-handedness left `
   --repo data/smpl_tools/smplifyx-skeleton `
   --config src/backend/smpl/fit_smplx_cpu.yaml `
-  --mapping src/backend/smpl/andy_joint_mapping.json `
+  --mapping C:/path/to/joint_mapping.json `
   --models src/backend/models_smplx_v1_1/models `
   --vposer src/backend/vposer_v1_0 `
   --output data/smpl_fits/bhand_pull_sequence `
   --batch-size 128 --steps 200 --threads 4
 ```
 
-`bhand_pull` has 8,225 frames and the same 23 named joints as the Andy mapping.
+`bhand_pull` has 8,225 frames and 23 named joints.
 All frames are fitted without subsampling. FPS is configured to match the
 existing 60-FPS viewer convention; NPY itself does not store timing metadata.
 Select the existing **bhand_pull.npy** entry to display the completed mesh.

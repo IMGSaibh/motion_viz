@@ -6,7 +6,7 @@ router = APIRouter()
 service = SmplConversionService(Path(__file__).resolve().parents[3])
 
 
-@router.post('/start', response_model=ConversionStatus, status_code=202)
+@router.post('/start_smpl_conversion', response_model=ConversionStatus, status_code=202)
 def start_smpl_conversion(options: ConversionOptions) -> ConversionStatus:
     try:
         return service.start(options)

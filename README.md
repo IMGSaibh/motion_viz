@@ -232,17 +232,14 @@ $env:PYTHONPATH = 'src'
   --source-handedness left `
   --repo data/smpl_tools/smplifyx-skeleton `
   --config src/backend/smpl/fit_smplx_cpu.yaml `
-  --mapping src/backend/smpl/andy_joint_mapping.json `
+  --mapping C:/path/to/joint_mapping.json `
   --models src/backend/models_smplx_v1_1/models `
   --vposer src/backend/vposer_v1_0 `
   --output data/smpl_fits/bhand_pull_sequence `
   --batch-size 128 --steps 200 --threads 4
 ```
 
-Das hier verwendete Andy-Mapping passt auch zu `bhand_pull.npy`, weil beide
-dieselben 23 Gelenknamen und Indizes besitzen. Es ist kein universelles Mapping
-für beliebige NPY-Dateien. Der Frontend-Auftrag erstellt stattdessen für jede
-Datei ein Mapping anhand ihrer eigenen Skelettdefinition.
+Der CLI-Aufruf erfordert eine eigene Mapping-Datei unter `--mapping`. Der Frontend-Auftrag erstellt dagegen automatisch ein Mapping anhand der jeweiligen Skelettdefinition.
 
 Da `bhand_pull.npy` bereits konvertiert ist, verweigert dieser Aufruf einen
 erneuten Export unter demselben Namen. Für eine weitere Aufnahme `--motion`,

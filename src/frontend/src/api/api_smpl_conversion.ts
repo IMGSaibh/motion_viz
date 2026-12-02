@@ -30,8 +30,10 @@ function parse_status(value: unknown): SmplConversionStatus {
       const phase = read_string(file, 'phase');
       if (!PHASES.includes(phase as SmplFilePhase)) throw new Error('Invalid SMPL-X file phase');
       return {
-        name: read_string(file, 'name'), phase: phase as SmplFilePhase,
-        frame_count: read_count(file, 'frame_count'), frames_done: read_count(file, 'frames_done'),
+        name: read_string(file, 'name'),
+        phase: phase as SmplFilePhase,
+        frame_count: read_count(file, 'frame_count'),
+        frames_done: read_count(file, 'frames_done'),
         detail: read_string(file, 'detail'),
       };
     }),
@@ -39,8 +41,10 @@ function parse_status(value: unknown): SmplConversionStatus {
 }
 
 export async function start_smpl_conversion(options: SmplConversionOptions): Promise<SmplConversionStatus> {
-  const response = await fetch(api_get_base_url(`${ENDPOINT}/start`), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options),
+  const response = await fetch(api_get_base_url(`${ENDPOINT}/start_smpl_conversion`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options),
   });
   await assert_response_ok(response, 'Start SMPL-X conversion');
   return parse_status(await response.json());
