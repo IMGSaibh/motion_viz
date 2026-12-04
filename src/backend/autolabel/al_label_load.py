@@ -51,7 +51,6 @@ class LabelLoader:
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON in file {json_path}") from exc
 
-
     def _get_label_path_from_motion(self, motion_path: pathlib.Path) -> pathlib.Path:
         """
         Reverse of ``_get_motion_path_from_label`` – useful when you only have
@@ -242,5 +241,24 @@ class LabelLoader:
             raise LookupError("Count of features and labels does not match.")
 
         print(f"[LOADER] Loaded {len(X)} Frames with {len(np.unique(y))} unique labels from {len(data)} files.")
+
+        from collections import Counter
+        hist = Counter(y)
+        for label, count in hist.most_common():
+            print(f"{label:15} {'#' * (int(count/3))} ({count})")
+        
+        # remove global orientation
+        #X = X[:, 4:]
+        X = np.delete(
+            X,
+            [
+                0, 1, 2, 3,       # Joint 0
+                28,29,30,31,   # Joint 7
+                48, 49, 50, 51,      # Joint 12
+                88, 89, 90, 91,      # Joint 22
+                108, 109, 110, 111   # Joint 27
+            ],
+            axis=1
+        )
 
         return X,y

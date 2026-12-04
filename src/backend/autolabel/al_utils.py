@@ -6,6 +6,30 @@ from sklearn.preprocessing import StandardScaler
 # Helper – simple wrapper around StandardScaler (kept public for re‑use)
 # --------------------------------------------------------------------------- #
 
+def posture_distance(p1, p2, weights=None):
+    """
+    p1, p2: (n_joints, 4)
+    """
+    distances = quaternion_distance(p1, p2)
+
+    if weights is not None:
+        distances = distances * weights
+
+    return np.sum(distances ** 2)
+    
+def quaternion_distance(q1, q2):
+    """
+    Geodesic distance between two quaternions.
+    Assumes quaternion format [w, x, y, z].
+    """
+    q1 = q1 / np.linalg.norm(q1, axis=-1, keepdims=True)
+    q2 = q2 / np.linalg.norm(q2, axis=-1, keepdims=True)
+
+    dot = np.sum(q1 * q2, axis=-1)
+    dot = np.clip(np.abs(dot), 0.0, 1.0)
+
+    return 2.0 * np.arccos(dot)
+
 def one_hot_encode_labels(df, max_length, column="LABEL"):
     def encode_cell(cell):
         return [

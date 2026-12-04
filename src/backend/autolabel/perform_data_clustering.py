@@ -60,6 +60,9 @@ class PerformClustering:
             recall_thr=recall_threshold,
         )
         evaluator.evaluate(cluster_labels)
+        a = evaluator.summary()
+        
+        print(a)
 
         dataset_slug = re.sub(
             r"[^A-Za-z0-9._-]+", "_", self.pathname

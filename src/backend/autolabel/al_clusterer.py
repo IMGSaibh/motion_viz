@@ -9,7 +9,7 @@ import pickle
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Tuple, Union, Optional
 
 import numpy as np
 from sklearn.decomposition import PCA
@@ -22,6 +22,9 @@ from tensorflow.keras.models import Model
 from tensorflow.keras.layers import Input, Dense, LeakyReLU
 import tensorflow as tf
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+
+from dataclasses import dataclass, field
+
 
 # ------------------------------------------------------------------- #
 # Dimension‑reducer
@@ -76,9 +79,32 @@ class AutoEncoderReducer(BaseReducer):
     verbose: int = 0
     random_state: int = 42
 
-    # -----------------------------------------------------------------
-    # Helper – build the Keras model
-    # -----------------------------------------------------------------
+    import tensorflow as tf
+
+    def quaternion_loss(self, y_true, y_pred):
+
+        y_true = tf.reshape(
+            y_true, (-1, tf.shape(y_true)[1] // 4, 4)
+        )
+
+        y_pred = tf.reshape(
+            y_pred, (-1, tf.shape(y_pred)[1] // 4, 4)
+        )
+
+        y_true = tf.math.l2_normalize(
+            y_true, axis=-1, epsilon=1e-7
+        )
+
+        y_pred = tf.math.l2_normalize(
+            y_pred, axis=-1, epsilon=1e-7
+        )
+
+        dot = tf.reduce_sum(y_true * y_pred, axis=-1)
+
+        loss = 1.0 - tf.square(dot)
+
+        return tf.reduce_mean(loss)
+
     def _build_ae(self, input_dim: int) -> Model:      
         
         inp = Input(shape=(input_dim,))
@@ -98,8 +124,20 @@ class AutoEncoderReducer(BaseReducer):
             x = LeakyReLU(negative_slope=0.1)(x)
 
         out = Dense(input_dim)(x)
+
+        # custom normalization layer to produce normalized quaternions
+        out = tf.keras.layers.Lambda(
+            lambda t: tf.math.l2_normalize(
+                tf.reshape(t, (-1, input_dim // 4, 4)),
+                axis=-1,
+                epsilon=1e-7
+            )
+        )(out)
+
+        out = tf.keras.layers.Flatten()(out)
+
         ae = Model(inp, out)
-        ae.compile(optimizer="adam", loss="mse")
+        ae.compile(optimizer="adam", loss=self.quaternion_loss)
         return ae
 
     # -----------------------------------------------------------------
@@ -130,7 +168,7 @@ class AutoEncoderReducer(BaseReducer):
             validation_split=0.2,
             shuffle=True,
             verbose=self.verbose,
-            callbacks=callbacks,
+            #callbacks=callbacks,
         )
 
         encoder = Model(ae.input, ae.get_layer("bottleneck").output)
@@ -141,6 +179,97 @@ class AutoEncoderReducer(BaseReducer):
             verbose=0
         )
 
+        X_reconstructed = ae.predict(
+            X,
+            batch_size=256,
+            verbose=0
+        )
+
+        metrics = self.evaluate_quaternion_reconstruction(
+            X,
+            X_reconstructed
+        )
+
+        print("Mean angular error:   ", metrics["mean_error"])
+        print("Median angular error: ", metrics["median_error"])
+        print("95th percentile:      ", metrics["p95_error"])
+        print("Maximum error:        ", metrics["max_error"])
+
+        # -------------------------------------------------
+        # Evaluate reconstruction
+        # -------------------------------------------------
+
+        X_reconstructed = ae.predict(
+            X,
+            batch_size=256,
+            verbose=0
+        )
+
+        n_poses = X.shape[0]
+        n_joints = X.shape[1] // 4
+
+        q_true = X.reshape(n_poses, n_joints, 4)
+        q_pred = X_reconstructed.reshape(n_poses, n_joints, 4)
+
+        # Normalize
+        q_true = q_true / np.maximum(
+            np.linalg.norm(q_true, axis=-1, keepdims=True), 1e-8
+        )
+        q_pred = q_pred / np.maximum(
+            np.linalg.norm(q_pred, axis=-1, keepdims=True), 1e-8
+        )
+
+        # Angular errors
+        dot = np.abs(np.sum(q_true * q_pred, axis=-1))
+        dot = np.clip(dot, 0.0, 1.0)
+
+        angles = np.degrees(2.0 * np.arccos(dot))
+
+        # Overall worst rotation
+        worst_pose, worst_joint = np.unravel_index(
+            np.argmax(angles), angles.shape
+        )
+
+        print("\n--- Worst reconstruction ---")
+        print(f"Pose: {worst_pose}")
+        print(f"Joint: {worst_joint}")
+        print(f"Angular error: {angles[worst_pose, worst_joint]:.2f}°")
+
+        print("\nGround truth quaternion:")
+        print(q_true[worst_pose, worst_joint])
+
+        print("\nPredicted quaternion:")
+        print(q_pred[worst_pose, worst_joint])
+
+        # Per-joint maximum errors
+        joint_max_errors = np.max(angles, axis=0)
+
+        print("\n--- Maximum error per joint ---")
+        for j, error in enumerate(joint_max_errors):
+            print(f"Joint {j:3d}: {error:.2f}°")
+
+                # Per-joint statistics across all poses
+        joint_mean_errors = np.mean(angles, axis=0)
+        joint_std_errors = np.std(angles, axis=0)
+        joint_max_errors = np.max(angles, axis=0)
+        joint_median_errors = np.median(angles, axis=0)
+        joint_p95_errors = np.percentile(angles, 95, axis=0)
+
+        print("\n--- Reconstruction errors per joint (degrees) ---")
+        print(f"{'Joint':>6} {'Mean':>10} {'Std':>10} {'Median':>10} {'P95':>10} {'Max':>10}")
+
+        for j in range(n_joints):
+            print(
+                f"{j:6d} "
+                f"{joint_mean_errors[j]:10.2f} "
+                f"{joint_std_errors[j]:10.2f} "
+                f"{joint_median_errors[j]:10.2f} "
+                f"{joint_p95_errors[j]:10.2f} "
+                f"{joint_max_errors[j]:10.2f}"
+            )
+
+            
+
         return X_red, ae
 
     # -----------------------------------------------------------------
@@ -149,6 +278,47 @@ class AutoEncoderReducer(BaseReducer):
         path = out_dir / f"{stem}_ae.keras"
         reducer_obj.save(path)
         return path
+
+    def evaluate_quaternion_reconstruction(self, y_true, y_pred):
+
+        # Reshape: (poses, joints, 4)
+        q_true = y_true.reshape(y_true.shape[0], -1, 4)
+        q_pred = y_pred.reshape(y_pred.shape[0], -1, 4)
+
+        # Normalize quaternions
+        q_true = q_true / np.maximum(
+            np.linalg.norm(q_true, axis=-1, keepdims=True), 1e-8
+        )
+        q_pred = q_pred / np.maximum(
+            np.linalg.norm(q_pred, axis=-1, keepdims=True), 1e-8
+        )
+
+        # Quaternion dot product
+        dot = np.sum(q_true * q_pred, axis=-1)
+
+        # Account for q and -q equivalence
+        dot = np.abs(dot)
+        dot = np.clip(dot, 0.0, 1.0)
+
+        # Geodesic angular distance in degrees
+        angles = np.degrees(2.0 * np.arccos(dot))
+
+        # Overall statistics across all poses and joints
+        metrics = {
+            "mean_error": np.mean(angles),
+            "median_error": np.median(angles),
+            "p95_error": np.percentile(angles, 95),
+            "max_error": np.max(angles),
+            "std_error": np.std(angles),
+        }
+
+        # Statistics per joint
+        metrics["joint_mean"] = np.mean(angles, axis=0)
+        metrics["joint_median"] = np.median(angles, axis=0)
+        metrics["joint_p95"] = np.percentile(angles, 95, axis=0)
+
+        return metrics
+
 
 
 # ------------------------------------------------------------------- #
@@ -179,7 +349,7 @@ class BaseClusterer(ABC):
 
 
 # ------------------------------------------------------------------- #
-# K‑means implementation – the default you asked for
+# K‑means implementation
 # ------------------------------------------------------------------- #
 @dataclass
 class KMeansClusterer(BaseClusterer):
@@ -215,7 +385,290 @@ class KMeansClusterer(BaseClusterer):
             pickle.dump(self._model, file)
         return path
 
+# ------------------------------------------------------------------- #
+# QuaternionKMedoidsClusterer
+# ------------------------------------------------------------------- #
 
+@dataclass
+class QuaternionKMedoidsClusterer(BaseClusterer):
+    """
+    K-Medoids clustering using quaternion geodesic distance.
+
+    Input:
+        X.shape = (n_samples, n_joints * 4)
+
+    Quaternion convention:
+        [x, y, z, w]
+    """
+
+    n_clusters: int = 20
+    random_state: int = 42
+    max_iter: int = 300
+
+    joint_weights: Optional[np.ndarray] = None
+
+    _medoid_indices: Optional[np.ndarray] = field(
+        init=False, default=None
+    )
+
+    _medoids: Optional[np.ndarray] = field(
+        init=False, default=None
+    )
+
+    _X_train: Optional[np.ndarray] = field(
+        init=False, default=None, repr=False
+    )
+
+    # ---------------------------------------------------------
+    # Validation
+    # ---------------------------------------------------------
+
+    def _validate_X(self, X):
+        X = np.asarray(X, dtype=float)
+
+        if X.ndim != 2 or X.shape[1] % 4 != 0:
+            raise ValueError(
+                "X must have shape (n_samples, n_joints * 4)."
+            )
+
+        if not np.all(np.isfinite(X)):
+            raise ValueError("X contains NaN or infinite values.")
+
+        if np.any(np.linalg.norm(
+            X.reshape(-1, 4), axis=1
+        ) < 1e-12):
+            raise ValueError("Zero-length quaternion detected.")
+
+        return X
+
+    # ---------------------------------------------------------
+    # Pairwise quaternion distances
+    # ---------------------------------------------------------
+
+    def _distance_matrix(self, X, Y=None):
+
+        X = X.reshape(len(X), -1, 4)
+
+        if Y is None:
+            Y = X
+        else:
+            Y = Y.reshape(len(Y), -1, 4)
+
+        X = X / np.linalg.norm(X, axis=-1, keepdims=True)
+        Y = Y / np.linalg.norm(Y, axis=-1, keepdims=True)
+
+        dots = np.einsum("ijk,ljk->ilj", X, Y)
+
+        dots = np.clip(np.abs(dots), 0.0, 1.0)
+
+        angles = 2.0 * np.arccos(dots)
+
+        if self.joint_weights is not None:
+
+            weights = np.asarray(
+                self.joint_weights, dtype=float
+            )
+
+            if len(weights) != X.shape[1]:
+                raise ValueError(
+                    "One weight is required per joint."
+                )
+
+            if np.any(weights < 0) or weights.sum() <= 0:
+                raise ValueError(
+                    "Joint weights must be non-negative and nonzero."
+                )
+
+            distances_squared = np.sum(
+                angles**2 * weights[None, None, :],
+                axis=-1
+            ) / weights.sum()
+
+        else:
+            distances_squared = np.mean(
+                angles**2, axis=-1
+            )
+
+        return np.sqrt(distances_squared)
+
+    # ---------------------------------------------------------
+    # Initialize medoids
+    # ---------------------------------------------------------
+
+    def _initialize_medoids(self, D, rng):
+
+        n_samples = len(D)
+
+        medoids = [
+            rng.integers(n_samples)
+        ]
+
+        # Farthest-first initialization
+        min_distances = D[:, medoids[0]].copy()
+
+        for _ in range(1, self.n_clusters):
+
+            next_medoid = np.argmax(min_distances)
+
+            medoids.append(next_medoid)
+
+            min_distances = np.minimum(
+                min_distances,
+                D[:, next_medoid]
+            )
+
+        return np.asarray(medoids)
+
+    # ---------------------------------------------------------
+    # Fit
+    # ---------------------------------------------------------
+
+    def fit(self, X):
+
+        X = self._validate_X(X)
+
+        n_samples = len(X)
+
+        if not 2 <= self.n_clusters < n_samples:
+            raise ValueError(
+                "n_clusters must be between 2 and n_samples - 1."
+            )
+
+        rng = np.random.default_rng(self.random_state)
+
+        # Precompute all pairwise distances
+        D = self._distance_matrix(X)
+
+        medoids = self._initialize_medoids(D, rng)
+
+        labels = None
+
+        for iteration in range(self.max_iter):
+
+            # Assign samples to nearest medoid
+            distances = D[:, medoids]
+
+            new_labels = np.argmin(
+                distances, axis=1
+            )
+
+            new_medoids = medoids.copy()
+
+            # Update medoids
+            for cluster_id in range(self.n_clusters):
+
+                members = np.where(
+                    new_labels == cluster_id
+                )[0]
+
+                if len(members) == 0:
+                    continue
+
+                # Select member minimizing total intra-cluster distance
+                intra_distances = D[
+                    np.ix_(members, members)
+                ]
+
+                costs = intra_distances.sum(axis=1)
+
+                new_medoids[cluster_id] = members[
+                    np.argmin(costs)
+                ]
+
+            if np.array_equal(new_medoids, medoids):
+                break
+
+            medoids = new_medoids
+
+        # Final assignments
+        distances = D[:, medoids]
+        labels = np.argmin(distances, axis=1)
+
+        self._medoid_indices = medoids
+        self._medoids = X[medoids].copy()
+        self._X_train = X.copy()
+
+        return self
+
+    # ---------------------------------------------------------
+    # Predict
+    # ---------------------------------------------------------
+
+    def predict(self, X):
+
+        if self._medoids is None:
+            raise RuntimeError(
+                "Call .fit() before .predict()."
+            )
+
+        X = self._validate_X(X)
+
+        distances = self._distance_matrix(
+            X, self._medoids
+        )
+
+        return np.argmin(distances, axis=1)
+
+    # ---------------------------------------------------------
+    # Silhouette
+    # ---------------------------------------------------------
+
+    
+    def silhouette(
+        self,
+        X: np.ndarray,
+        labels: np.ndarray,
+    ) -> float:
+
+        X = self._validate_X(X)
+        labels = np.asarray(labels)
+
+        if len(X) != len(labels):
+            raise ValueError("X and labels must have equal lengths.")
+
+        n_clusters = len(np.unique(labels))
+
+        if n_clusters < 2 or n_clusters >= len(X):
+            return float("nan")
+
+        D = self._distance_matrix(X)
+
+        # Ensure numerical symmetry
+        D = (D + D.T) / 2.0
+        np.fill_diagonal(D, 0.0)
+
+        return float(
+            silhouette_score(
+                D,
+                labels,
+                metric="precomputed"
+            )
+        )
+
+           
+    
+
+    # ---------------------------------------------------------
+    # Save
+    # ---------------------------------------------------------
+
+    def save(self, out_dir: Path, stem: str) -> Path:
+
+        if self._medoids is None:
+            raise RuntimeError(
+                "Fit the model before saving."
+            )
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        path = out_dir / (
+            f"{stem}_quaternion_kmedoids.pkl"
+        )
+
+        with path.open("wb") as file:
+            pickle.dump(self, file)
+
+        return path
 # ------------------------------------------------------------------- #
 # Cluster evaluator
 # ------------------------------------------------------------------- #
@@ -294,7 +747,7 @@ class BaseClusterEvaluator(ABC):
         valid_cluster_ids = {cluster.cluster_id for cluster in self.valid_clusters}
         for cluster in sorted(
             self.all_clusters, key=lambda item: item.precision, reverse=True
-        ):
+        )[:10]:
             marker = " *" if cluster.cluster_id in valid_cluster_ids else ""
             lines.append(
                 f"{cluster.cluster_id:>4} {cluster.precision:6.3f} "

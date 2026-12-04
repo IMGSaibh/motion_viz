@@ -16,29 +16,29 @@ from backend.autolabel.al_clusterer import (
     AutoEncoderReducer,
     KMeansClusterer,
     PCAReducer,
+    QuaternionKMedoidsClusterer,
+    ClusterEvaluator
 )
 
 
 FILENAMES = ["/home/edscher/hack/motion_viz/data/npy/xsens_003_WS30_2023_10_04_cropped_fixed.npy","/home/edscher/hack/motion_viz/data/npy/xsens_002_WS20_2023_10_03_cropped.npy"]
 
 FILENAMES = [
-    "/home/edscher/hack/motion_viz/data/npy/xsens_003_WS30_2023_10_04_cropped_fixed.npy",
-    "/home/edscher/hack/motion_viz/data/npy/xsens_002_WS20_2023_10_03_cropped.npy",
-    "/home/edscher/hack/motion_viz/data/npy/xsens_004_WS10_2023_10_03_cropped_m36.npy"]
+    "/home/edscher/hack/motion_viz/data/npy/"]
 
 USE_PCA = False
 PCA_COMPONENTS = 6
 AUTOENCODER_CONFIG = {
-    "encoding_dim": 32,
-    "hidden_layers": (16,),
+    "encoding_dim": 8,
+    "hidden_layers": (8,),
     "epochs": 500,
     "batch_size": 32,
     "verbose": 1
 }
-KMEANS_N_CLUSTERS = 40
-MIN_CLUSTER_SIZE = 10
+KMEANS_N_CLUSTERS = 100
+MIN_CLUSTER_SIZE = 3
 PRECISION_THRESHOLD = 0.9
-RECALL_THRESHOLD = 0.2
+RECALL_THRESHOLD = 0.1
 RANDOM_STATE = 42
 N_REPEATS = 1
 
@@ -74,10 +74,12 @@ def main() -> None:
         else:
             print(f"--- Using AE")
             reducer = AutoEncoderReducer(**parameters)
-            
+  
         clusterer = KMeansClusterer(
+        #clusterer = QuaternionKMedoidsClusterer(
             n_clusters=KMEANS_N_CLUSTERS,
             random_state=random_state,
+            #max_iter = 300
         )
         print(f"--- Clustering {KMEANS_N_CLUSTERS} clusters")
         try:
@@ -120,6 +122,7 @@ def main() -> None:
         f"\n--- valid_frame_ratio={means['valid_frame_ratio']:.1%} +/- "
         f"{deviations['valid_frame_ratio']:.1%}"
     )
+
 
 
 if __name__ == "__main__":

@@ -16,26 +16,31 @@ from backend.autolabel.perform_data_clustering import PerformClustering
 
 
 FILENAMES = ["xsens_002_WS10_2023_09_21_cropped.json"]
+
+FILENAMES = [
+    "xsens_002_WS20_2023_10_03_cropped.json",
+    "xsens_003_WS20_2023_10_03_cropped.json",
+    "xsens_004_WS10_2023_10_03_cropped_m36.json",
+    "xsens_005_WS20_2023_10_03_cropped.json"
+]
+
 PCA_COMPONENTS = (4,8,16)
-AUTOENCODER_CONFIGS = (
-    
-    {"encoding_dim": 16,  "hidden_layers": (16,),       "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 32,  "hidden_layers": (8,),       "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 32,  "hidden_layers": (16,),       "epochs": 500,  "batch_size": 32},   
-    {"encoding_dim": 64,  "hidden_layers": (32,),       "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 64,  "hidden_layers": (32, 16),    "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 64,  "hidden_layers": (64, 32),    "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 128, "hidden_layers": (64,),       "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 128, "hidden_layers": (128, 64),   "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 256, "hidden_layers": (128,),      "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 256, "hidden_layers": (128, 64),   "epochs": 500,  "batch_size": 32},
+AUTOENCODER_CONFIGS = (   
+
+    {"encoding_dim": 32,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 32,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 64,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 64,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 128,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 128,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
+
 
 )
 
-KMEANS_CLUSTERS = (50,100)
+KMEANS_CLUSTERS = (20,50,100,200)
 MIN_CLUSTER_SIZE = 5
-PRECISION_THRESHOLD = 0.9
-RECALL_THRESHOLD = 0.2
+PRECISION_THRESHOLD = 0.98
+RECALL_THRESHOLD = 0.1
 RANDOM_STATE = 42
 N_REPEATS = 3
 
