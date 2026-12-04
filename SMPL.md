@@ -45,68 +45,48 @@ does not import PyTorch or VPoser for this workflow; the worker uses the configu
 separate fitting environment. Set up that environment and licensed models as
 described below before starting a conversion.
 
-## Local Windows setup
+## Local setup
 
-The standalone CPU environment is `.venv-smpl`; the application environment and
-its package/lock files remain separate. The supplied model files are expected at:
+Backend, Frontend, SSH-Zugang und Startbefehle sind in der
+[Installationsanleitung](README.md#installation) beschrieben. `bash setup.sh`
+installiert Backend und CPU-Fitting; die Modell-Dateien folgen separat unten.
+Das Fitting verwendet Python 3.13 in `.venv-smpl`, unabhängig von der
+Poetry-Umgebung. Passende Paket-Wheels müssen für die Zielplattform verfügbar sein.
 
-- `src/backend/models_smplx_v1_1/models/smplx/`
-- `src/backend/vposer_v1_0/`
-
-Both model directories, `.venv-smpl` and the external checkouts under
-`data/smpl_tools` are ignored by Git. To reproduce the environment with Python 3.13:
+Nur die Fitting-Umgebung unter Windows einrichten (PowerShell, ab Repository-Root):
 
 ```powershell
 & ./src/backend/smpl/setup_environment.ps1
 ```
 
-This script installs CPU PyTorch from its official index, pins the fitting
-packages, and checks the three external repository revisions. It preserves
-existing checkouts and refuses a different revision. `prepare_dependencies.py`
-applies these explicit compatibility fixes to the isolated dependencies:
+Die Setup-Skripte installieren gepinnte Abhängigkeiten und externe Checkouts unter
+`data/smpl_tools`. `prepare_dependencies.py` korrigiert dabei Configers veralteten
+Setuptools-Import, VPosers alte Trainings-/Rendering-Abhängigkeiten und
+Torchgeometrys Boolean-Subtraktion. Vorhandene Checkouts mit anderer Revision
+werden nicht überschrieben. Das Setup führt keine Tests aus.
 
-- Configer 1.4.1: remove its unused, removed `setuptools.convert_path` import.
-- VPoser `cvpr19`: replace the obsolete PyTorch 1.1/training/rendering dependencies
-  with the inference dependencies actually used here. This environment is for
-  fitting, not VPoser training or its optional renderers.
-- Torchgeometry 0.1.2: replace Boolean subtraction with Boolean inversion in
-  rotation conversion, as described in the fitting repository's README.
+### Modelle einrichten
 
-The installed stack passed `pip check`, SMPL-X/VPoser forward and backward
-evaluation, and a real three-frame fit. The local file
-`data/npy/andy_60_re_smpl_preview.npy` contains original frames 0, 10 and 20 from
-`andy_60_re.npy`. Select **andy_60_re_smpl_preview.npy** in the existing file menu
-to load its mesh. This is a small local preview; the complete source recording
-has not been fitted. Its exported FPS is 6, following the existing viewer's
-60-FPS source convention and the stride of 10.
+1. Auf der [SMPL-X-Webseite](https://smpl-x.is.tue.mpg.de/) registrieren/anmelden
+   und die jeweiligen Lizenzbedingungen akzeptieren. Unter **Downloads** die
+   SMPL-X-v1.1-Modelle im NPZ-Format und **VPoser v1.0** herunterladen.
+   Die [VPoser-Dokumentation](https://github.com/nghorbani/human_body_prior#model-weights)
+   verweist ebenfalls auf diese Modell-Downloads.
+2. Die Archive entpacken und ihre Inhalte so ablegen, dass die folgenden Pfade
+   exakt stimmen (keinen zusätzlichen Archiv-Unterordner dazwischen lassen):
 
-The extra `_aligned`, `_orientation` and `_corrected` NPY test variants and their
-skeleton definitions have been archived under `data/smpl_fits/andy_debug/`.
-Only `andy_60_re_smpl_preview.npy` remains in the file selection. Mesh binaries
-referenced by that preview remain available in `data/npy/`.
-This CPU example requires a separately created joint mapping (see the mapping instructions below):
-
-```powershell
-$env:OMP_NUM_THREADS = '4'
-$env:MKL_NUM_THREADS = '4'
-.venv-smpl/Scripts/python.exe src/backend/smpl_pipeline.py fit `
-  --motion data/npy/andy_60_re_smpl_preview.npy `
-  --fps 6 `
-  --source-handedness left `
-  --repo data/smpl_tools/smplifyx-skeleton `
-  --config src/backend/smpl/fit_smplx_cpu.yaml `
-  --mapping C:/path/to/joint_mapping.json `
-  --output data/smpl_fits/preview_cpu_corrected
+```text
+src/backend/models_smplx_v1_1/models/smplx/SMPLX_NEUTRAL.npz
+src/backend/vposer_v1_0/TR00_004_00_WO_accad.ini
+src/backend/vposer_v1_0/snapshots/TR00_E096.pt
 ```
 
-The command intentionally refuses to overwrite the completed preview. Use a
-fresh motion/output name for another experiment. Create the mapping from the joint IDs/names in the corresponding skeleton definition, as described below.
-
-The corrected preview completed with no failed frames in about 40 seconds on
-this CPU. Across its 22 mapped joints per frame, mean position error was 3.65 cm
-and maximum error was 9.20 cm. These measurements establish a working integration,
-not a guarantee of fitting accuracy for other recordings. Local diagnostics are
-in `data/smpl_fits/preview_cpu_corrected/validation.json` and `preview.png`.
+Den vollständigen VPoser-v1.0-Ordner einschließlich Konfiguration und `snapshots`
+übernehmen. Das CPU-Fitting verwendet das neutrale SMPL-X-Modell und VPoser v1;
+VPoser v2 ist kein Ersatz für diese Konfiguration. Die Pfade sind bereits in
+[`fit_smplx_cpu.yaml`](src/backend/smpl/fit_smplx_cpu.yaml) eingestellt.
+Modelle, `.venv-smpl` und externe Checkouts werden von Git ignoriert; das Projekt
+lädt lizenzierte Modelle nicht selbst herunter.
 
 ## Complete recordings: bhand_pull
 

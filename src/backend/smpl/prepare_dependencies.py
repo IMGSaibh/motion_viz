@@ -5,6 +5,7 @@ Training/rendering extras are intentionally excluded from this inference-only se
 """
 
 from pathlib import Path
+import sysconfig
 
 
 def replace_checked(path: Path, old: str, new: str) -> None:
@@ -38,7 +39,7 @@ def main() -> None:
         )
         setup.write_text(source, encoding='utf-8')
     # Upstream's README documents these Boolean-mask fixes for modern PyTorch.
-    conversions = root / '.venv-smpl' / 'Lib' / 'site-packages' / 'torchgeometry' / 'core' / 'conversions.py'
+    conversions = Path(sysconfig.get_path('purelib')) / 'torchgeometry' / 'core' / 'conversions.py'
     if conversions.is_file():
         for old, new in (
             ('mask_c1 = mask_d2 * (1 - mask_d0_d1)', 'mask_c1 = mask_d2 * (~mask_d0_d1)'),
