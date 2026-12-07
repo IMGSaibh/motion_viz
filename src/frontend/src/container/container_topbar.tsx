@@ -198,7 +198,9 @@ export function ContainerTopbar() {
         is_starting: smpl_conversion.start.isPending,
         error: smpl_conversion.start.error?.message ?? smpl_conversion.status.error?.message ?? null,
         on_start: handle_start_smpl_conversion,
-        on_retry: () => { void smpl_conversion.status.refetch(); },
+        on_retry: () => {
+          void smpl_conversion.status.refetch();
+        },
       }}
       file_dialog_reference={file_dialog_reference}
       file_dialog_on_change={handle_file_dialog_on_change}

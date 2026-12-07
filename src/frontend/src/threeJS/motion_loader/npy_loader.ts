@@ -179,6 +179,20 @@ export class NPY_loader {
     }
   }
 
+  has_smpl_mesh(): boolean {
+    return this.smpl_loader.has_mesh();
+  }
+
+  set_mesh_wireframe(enabled: boolean): void {
+    this.smpl_loader.set_wireframe(enabled);
+  }
+
+  set_visibility(mesh_visible: boolean, skeleton_visible: boolean): void {
+    this.smpl_loader.set_visible(mesh_visible);
+    this.npy_motion.visible = skeleton_visible;
+    this.joint_indices_names_text.visible = skeleton_visible;
+  }
+
   update_skeleton(frameIdx: number) {
     this.smpl_loader.update(frameIdx);
     const y_axis = new THREE.Vector3(0, 1, 0);

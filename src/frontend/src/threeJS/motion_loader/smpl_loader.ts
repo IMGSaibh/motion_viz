@@ -28,10 +28,7 @@ function parse_manifest(value: unknown, frameCount: number): SMPLManifest {
     data.faces.length % 3 !== 0 ||
     !data.faces.every(
       (index: unknown) =>
-        typeof index === 'number' &&
-        Number.isInteger(index) &&
-        index >= 0 &&
-        index < (data.vertex_count as number),
+        typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < (data.vertex_count as number),
     )
   ) {
     throw new Error('Invalid SMPL metadata, topology or frame count');
@@ -80,6 +77,18 @@ export class SMPL_loader {
     this.update(0);
     this.scene.add(this.mesh);
     return manifest.fps;
+  }
+
+  has_mesh(): boolean {
+    return this.mesh !== null;
+  }
+
+  set_wireframe(enabled: boolean): void {
+    if (this.mesh) this.mesh.material.wireframe = enabled;
+  }
+
+  set_visible(visible: boolean): void {
+    if (this.mesh) this.mesh.visible = visible;
   }
 
   update(frameIndex: number): void {

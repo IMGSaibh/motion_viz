@@ -55,6 +55,10 @@ export class BVH_loader {
     this.scene.add(this.bvh_motion);
   }
 
+  set_skeleton_visible(visible: boolean): void {
+    if (this.skeletonHelper) this.skeletonHelper.visible = visible;
+  }
+
   dispose() {
     if (!this.bvh_motion) return;
 

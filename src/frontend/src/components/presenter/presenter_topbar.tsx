@@ -45,13 +45,22 @@ export function PresenterTopbar(props: Props) {
   return (
     <>
       {/* Menu: Topbar */}
-      <AppBar>
+      <AppBar position="static">
         <Toolbar>
           <Container maxWidth={false} disableGutters>
-            <Stack direction="row" alignItems="center" flexWrap="nowrap">
+            <Stack direction="row" alignItems="center" flexWrap="nowrap" spacing={2} sx={{ minWidth: 0 }}>
               {/* LEFT: Buttons */}
-              <Stack direction="row" spacing={2} alignItems="center" flexWrap="nowrap" sx={{ minWidth: 0, flex: 1 }}>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+              <Stack direction="row" spacing={2} alignItems="center" flexWrap="nowrap" sx={{ minWidth: 0, flex: 1, overflowX: 'auto' }}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexWrap: 'nowrap',
+                    alignItems: 'center',
+                    gap: 1,
+                    '& > *': { flexShrink: 0 },
+                    '& > .MuiButton-root': { whiteSpace: 'nowrap' },
+                  }}
+                >
                   <WidgetHotkeyProfile />
                   <WidgetFileOperations
                     {...{
@@ -91,10 +100,8 @@ export function PresenterTopbar(props: Props) {
                   />
                 </Box>
               </Stack>
-              {/* SPACER Select button far right */}
-              <Box sx={{ flexGrow: 1 }} />
               {/* RIGHT: Select – fixed min width */}
-              <Box sx={{ minWidth: 280, flexShrink: 0 }}>
+              <Box sx={{ width: { xs: '40%', md: '25%' }, maxWidth: 320, minWidth: 0, flexShrink: 0 }}>
                 <WidgetListFiles
                   motion_files={props.files_for_training}
                   motion_file_selected={props.motion_file_selected}

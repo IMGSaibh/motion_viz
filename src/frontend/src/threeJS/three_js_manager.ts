@@ -36,6 +36,10 @@ export class ThreeJSEngine {
   private fbx_loader: FBX_Loader | null;
   private fbx_player: FBX_Player | null;
 
+  private mesh_visible = true;
+  private mesh_wireframe = false;
+  private skeleton_visible = true;
+
   private scene: Scene;
   private renderer: WebGLRenderer;
   private scene_container: HTMLDivElement;
@@ -121,6 +125,27 @@ export class ThreeJSEngine {
           throw error;
         }
         break;
+    }
+    this.set_motion_visibility(this.mesh_visible, this.skeleton_visible);
+    this.set_mesh_wireframe(this.mesh_wireframe);
+  }
+
+  has_smpl_mesh(): boolean {
+    return this.npy_loader?.has_smpl_mesh() ?? false;
+  }
+
+  set_mesh_wireframe(enabled: boolean): void {
+    this.mesh_wireframe = enabled;
+    this.npy_loader?.set_mesh_wireframe(enabled);
+  }
+
+  set_motion_visibility(mesh_visible: boolean, skeleton_visible: boolean): void {
+    this.mesh_visible = mesh_visible;
+    this.skeleton_visible = skeleton_visible;
+    this.npy_loader?.set_visibility(mesh_visible, skeleton_visible);
+    this.bvh_loader?.set_skeleton_visible(skeleton_visible);
+    if (this.fbx_loader?.skeletonHelper) {
+      this.fbx_loader.skeletonHelper.visible = skeleton_visible;
     }
   }
 
