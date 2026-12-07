@@ -5,8 +5,10 @@ import { WidgetMotionTraining } from '@/components/widgets_topbar/widget_motion_
 import { WidgetListFiles } from '@/components/widgets_topbar/widget_list_motion_files';
 import { AppBar, Toolbar, Stack, Box, Container } from '@mui/material';
 import { WidgetHotkeyProfile } from '@/components/widgets_topbar/widget_hotkey_profile';
+import { WidgetSmplConversion, type WidgetSmplConversionProps } from '@/components/widgets_topbar/widget_smpl_conversion';
 
 type Props = {
+  smpl_conversion: WidgetSmplConversionProps;
   file_dialog_reference: React.RefObject<HTMLInputElement | null>;
   file_dialog_on_change: (e: React.ChangeEvent<HTMLInputElement>) => void;
   file_upload_is_pending: boolean;
@@ -43,13 +45,22 @@ export function PresenterTopbar(props: Props) {
   return (
     <>
       {/* Menu: Topbar */}
-      <AppBar>
+      <AppBar position="static">
         <Toolbar>
           <Container maxWidth={false} disableGutters>
-            <Stack direction="row" alignItems="center" flexWrap="nowrap">
+            <Stack direction="row" alignItems="center" flexWrap="nowrap" spacing={2} sx={{ minWidth: 0 }}>
               {/* LEFT: Buttons */}
-              <Stack direction="row" spacing={2} alignItems="center" flexWrap="nowrap">
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Stack direction="row" spacing={2} alignItems="center" flexWrap="nowrap" sx={{ minWidth: 0, flex: 1, overflowX: 'auto' }}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexWrap: 'nowrap',
+                    alignItems: 'center',
+                    gap: 1,
+                    '& > *': { flexShrink: 0 },
+                    '& > .MuiButton-root': { whiteSpace: 'nowrap' },
+                  }}
+                >
                   <WidgetHotkeyProfile />
                   <WidgetFileOperations
                     {...{
@@ -67,6 +78,7 @@ export function PresenterTopbar(props: Props) {
                       descriptor_type_list_on_open: props.descriptor_type_list_on_open,
                     }}
                   />
+                  <WidgetSmplConversion {...props.smpl_conversion} />
                   <WidgetMotionTraining
                     {...{
                       files_for_training: props.files_for_training
@@ -88,10 +100,8 @@ export function PresenterTopbar(props: Props) {
                   />
                 </Box>
               </Stack>
-              {/* SPACER Select button far right */}
-              <Box sx={{ flexGrow: 1 }} />
               {/* RIGHT: Select – fixed min width */}
-              <Box sx={{ minWidth: 280, flexShrink: 0 }}>
+              <Box sx={{ width: { xs: '40%', md: '25%' }, maxWidth: 320, minWidth: 0, flexShrink: 0 }}>
                 <WidgetListFiles
                   motion_files={props.files_for_training}
                   motion_file_selected={props.motion_file_selected}

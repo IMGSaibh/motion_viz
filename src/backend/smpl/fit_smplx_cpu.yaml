@@ -1,0 +1,30 @@
+# Paths resolve against data/smpl_tools/smplifyx-skeleton, as required by upstream.
+model_folder: '../../../src/backend/models_smplx_v1_1/models'
+vposer_ckpt: '../../../src/backend/vposer_v1_0'
+dataset: custom
+model_type: smplx
+gender: neutral
+float_dtype: float32
+batch_size: 1
+use_cuda: false
+interpenetration: false
+use_vposer: true
+use_hands: false
+use_face: false
+use_pca: true
+flat_hand_mean: true
+num_pca_comps: 12
+body_prior_type: l2
+shape_prior_type: l2
+optim_type: lbfgs
+lr: 1.0
+maxiters: 15
+ftol: 1.0e-7
+gtol: 1.0e-7
+rho: 100
+interactive: false
+visualize: false
+data_weights: [50, 50, 50, 50, 50]
+body_pose_prior_weights: [40.4, 40.4, 5.74, 0.478, 0.478]
+shape_weights: [100, 50, 10, 5, 5]
+coll_loss_weights: [0, 0, 0, 0, 0]

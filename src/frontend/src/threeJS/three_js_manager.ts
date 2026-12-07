@@ -36,6 +36,10 @@ export class ThreeJSEngine {
   private fbx_loader: FBX_Loader | null;
   private fbx_player: FBX_Player | null;
 
+  private mesh_visible = true;
+  private mesh_wireframe = false;
+  private skeleton_visible = true;
+
   private scene: Scene;
   private renderer: WebGLRenderer;
   private scene_container: HTMLDivElement;
@@ -107,14 +111,41 @@ export class ThreeJSEngine {
         break;
 
       case 'npy':
-        this.npy_loader = new NPY_loader(this.scene);
-        await this.npy_loader.load_npy_animation(fileUrl);
-
-        const skeletonPath = fileUrl.replace('/data/npy/', '/data/skeletons/').replace(/\.npy$/i, '.json');
-        await this.npy_loader.create_skeleton(skeletonPath);
-        this.npy_player = new NPY_Player(this.npy_loader);
-        this.loop.updatables.push(this.npy_player.npy_player_object);
+        const loader = new NPY_loader(this.scene);
+        this.npy_loader = loader;
+        try {
+          await loader.load_npy_animation(fileUrl);
+          const skeletonPath = fileUrl.replace('/data/npy/', '/data/skeletons/').replace(/\.npy$/i, '.json');
+          await loader.create_skeleton(skeletonPath);
+          this.npy_player = new NPY_Player(loader);
+          this.loop.updatables.push(this.npy_player.npy_player_object);
+        } catch (error) {
+          loader.dispose();
+          if (this.npy_loader === loader) this.npy_loader = null;
+          throw error;
+        }
         break;
+    }
+    this.set_motion_visibility(this.mesh_visible, this.skeleton_visible);
+    this.set_mesh_wireframe(this.mesh_wireframe);
+  }
+
+  has_smpl_mesh(): boolean {
+    return this.npy_loader?.has_smpl_mesh() ?? false;
+  }
+
+  set_mesh_wireframe(enabled: boolean): void {
+    this.mesh_wireframe = enabled;
+    this.npy_loader?.set_mesh_wireframe(enabled);
+  }
+
+  set_motion_visibility(mesh_visible: boolean, skeleton_visible: boolean): void {
+    this.mesh_visible = mesh_visible;
+    this.skeleton_visible = skeleton_visible;
+    this.npy_loader?.set_visibility(mesh_visible, skeleton_visible);
+    this.bvh_loader?.set_skeleton_visible(skeleton_visible);
+    if (this.fbx_loader?.skeletonHelper) {
+      this.fbx_loader.skeletonHelper.visible = skeleton_visible;
     }
   }
 
@@ -207,11 +238,17 @@ export class ThreeJSEngine {
   }
 
   cleanup_player() {
+    // Also cancel an in-flight NPY/SMPL load before a player has been created.
+    if (this.npy_loader && !this.npy_player) {
+      this.npy_loader.dispose();
+      this.npy_loader = null;
+    }
     // Dispose both playback state and the scene resources created by its matching loader.
     if (this.npy_player) {
       this.npy_player.dispose();
       this.npy_loader?.dispose();
       this.npy_player = null;
+      this.npy_loader = null;
     } else if (this.bvh_player) {
       this.bvh_player.dispose();
       this.bvh_loader?.dispose();

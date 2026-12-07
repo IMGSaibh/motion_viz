@@ -21,6 +21,9 @@ type ThreeJSEngineContext = {
   print_scene_components: () => void;
   get_thumbnail_for_frame: (i: number) => Promise<string | null>;
   is_playing: boolean;
+  has_smpl_mesh: boolean;
+  set_mesh_wireframe: (enabled: boolean) => void;
+  set_motion_visibility: (mesh_visible: boolean, skeleton_visible: boolean) => void;
 };
 
 const three_js_engine_context = createContext<ThreeJSEngineContext | null>(null);
@@ -41,6 +44,7 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
   const [frame_count, set_frame_count] = useState(0);
   const [current_frame, set_current_frame] = useState(0);
   const [is_playing, set_is_playing] = useState(false);
+  const [has_smpl_mesh, set_has_smpl_mesh] = useState(false);
 
   const sync_is_playing = useCallback(() => {
     set_is_playing(threejs_mngr_ref.current?.is_playing?.() ?? false);
@@ -64,10 +68,13 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
     async (relativ_file_url: string) => {
       if (!threejs_mngr_ref.current) return; // Engine not ready
 
+      set_has_smpl_mesh(false);
       threejs_mngr_ref.current.cleanup_player?.();
       threejs_mngr_ref.current.cleanup_loop?.();
       threejs_mngr_ref.current.cleanup_thumbnail_render?.();
       await threejs_mngr_ref.current.load_motionfile_and_player(relativ_file_url);
+
+      set_has_smpl_mesh(threejs_mngr_ref.current.has_smpl_mesh());
 
       const framecount = threejs_mngr_ref.current.get_frame_count?.() ?? 0;
       set_frame_count(framecount);
@@ -81,6 +88,14 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
     },
     [sync_is_playing],
   );
+
+  const set_mesh_wireframe = useCallback((enabled: boolean): void => {
+    threejs_mngr_ref.current?.set_mesh_wireframe(enabled);
+  }, []);
+
+  const set_motion_visibility = useCallback((mesh_visible: boolean, skeleton_visible: boolean): void => {
+    threejs_mngr_ref.current?.set_motion_visibility(mesh_visible, skeleton_visible);
+  }, []);
 
   const get_thumbnail_for_frame = useCallback(
     (idx: number) => threejs_mngr_ref.current?.get_thumbnail_for_frame?.(idx) ?? Promise.resolve(null),
@@ -111,11 +126,15 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
     sync_is_playing();
   }, [sync_is_playing]);
 
-  const cleanup_player = useCallback(() => threejs_mngr_ref.current?.cleanup_player?.(), []);
+  const cleanup_player = useCallback(() => {
+    set_has_smpl_mesh(false);
+    threejs_mngr_ref.current?.cleanup_player?.();
+  }, []);
   const cleanup_loop = useCallback(() => threejs_mngr_ref.current?.cleanup_loop?.(), []);
   const cleanup_thumbnail_render = useCallback(() => threejs_mngr_ref.current?.cleanup_thumbnail_render?.(), []);
   const print_scene_components = useCallback(() => threejs_mngr_ref.current?.print_scene_components?.(), []);
   const reset_engine = useCallback(() => {
+    set_has_smpl_mesh(false);
     (set_frame_count(0), stop());
     threejs_mngr_ref.current?.cleanup_player?.();
     threejs_mngr_ref.current?.cleanup_loop?.();
@@ -125,6 +144,8 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
 
   const value = useMemo<ThreeJSEngineContext>(
     () => ({
+      set_mesh_wireframe,
+      set_motion_visibility,
       threejs_scene_ref,
 
       selected_motion,
@@ -145,8 +166,11 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
       print_scene_components,
       get_thumbnail_for_frame,
       is_playing,
+      has_smpl_mesh,
     }),
     [
+      set_mesh_wireframe,
+      set_motion_visibility,
       selected_motion,
       frame_count,
       current_frame,

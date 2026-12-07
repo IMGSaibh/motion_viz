@@ -3,20 +3,49 @@
 Parsing, conversion and visualization of motion capture files with FastAPI
 backend and ThreeJS Engine frontend.
 
-# Requirements
+For SMPL-X fitting and synchronized body-mesh playback, see [SMPL.md](SMPL.md).
 
-- Python >=3.12
-- Node.js 18+ (npm)
-- Poetry (for Python environment management)
-- Visual Studio Build Tools 2022
+# Installation
 
-# Installation (using vs code editor is recommended)
+Alle Befehle gelten ab dem Repository-Hauptverzeichnis, sofern nicht anders angegeben.
 
-## Create data folder
+## Voraussetzungen
+
+- Git, Node.js 18+ mit npm und Poetry.
+- Python >= 3.12 für das Backend; **Python 3.13 für das SMPL-X-Setup**.
+- Unter Windows: Visual Studio Build Tools 2022.
+- Für `bash setup.sh`: Bash (Linux/macOS, WSL oder Git Bash unter Windows).
+- Zugriff auf das [Motionstack-Repository](https://gitlab.hrz.tu-chemnitz.de/edscher--tu-dresden.de/motionstack).
+
+Motionstack wird per SSH installiert. Falls noch kein SSH-Schlüssel vorhanden ist,
+mit `ssh-keygen -t ed25519` einen erstellen (vorhandene Schlüssel nicht überschreiben)
+und den **öffentlichen** Schlüssel (`~/.ssh/id_ed25519.pub`) im GitLab-Profil unter
+**SSH Keys** hinterlegen. Der Account benötigt außerdem Zugriff auf das Repository.
+Vor der Installation prüfen:
 
 ```bash
-mkdir data
+ssh -T git@gitlab.hrz.tu-chemnitz.de
+git ls-remote git@gitlab.hrz.tu-chemnitz.de:edscher--tu-dresden.de/motionstack.git HEAD
 ```
+
+## Backend und SMPL-X
+
+```bash
+bash setup.sh
+```
+
+Installiert das Backend mit Poetry und das CPU-Fitting separat in `.venv-smpl`,
+einschließlich externer Werkzeuge und Kompatibilitätskorrekturen. Das Skript legt
+auch die Datenordner an; abweichende vorhandene Checkout-Revisionen führen zum
+Abbruch. Optional Python wählen:
+`SMPL_PYTHON=/path/to/python3.13 bash setup.sh`.
+
+**Zusätzlich erforderlich:** lizenzierte SMPL-X- und VPoser-Dateien gemäß
+[SMPL.md – Modelle einrichten](SMPL.md#modelle-einrichten) herunterladen und entpacken.
+Diese werden nicht automatisch installiert.
+
+Für die reine Wiedergabe vorhandener Exporte genügt stattdessen `poetry install`;
+den Ordner `data` bei Bedarf vorher anlegen.
 
 ## Frontend
 
@@ -25,12 +54,22 @@ cd src/frontend
 npm install
 ```
 
-## Backend
+## Starten
+
+In zwei Terminals, jeweils zunächst im Repository-Hauptverzeichnis:
 
 ```bash
-cd src/backend
-poetry install
+poetry run uvicorn backend.main:app --reload --app-dir src
 ```
+
+```bash
+cd src/frontend
+npm run dev
+```
+
+Die von Vite angezeigte Adresse öffnen (standardmäßig `http://localhost:5173`).
+Alternativ die folgende VS-Code-Konfiguration verwenden und den Poetry-Interpreter
+für das Backend auswählen.
 
 ## create launch.json
 
@@ -111,6 +150,32 @@ poetry install
   "printWidth": 100
 }
 ```
+
+# NPY in SMPL-X konvertieren
+
+1. [SMPL-X einrichten](SMPL.md#local-setup) und lizenzierte Modelle hinterlegen.
+2. Bewegungen als `data/npy/<name>.npy` und zugehörige Gelenkdefinitionen als
+   `data/skeletons/<name>.json` ablegen. Erwartetes NPY-Format:
+   `(Frames, Gelenke, 7)` mit `[x, y, z, qx, qy, qz, qw]`.
+3. Backend und Frontend starten, **Convert NPY to SMPL-X** öffnen, tatsächliche
+   **FPS**, **Position units** und **Coordinate system** wählen und
+   **Start conversion** drücken.
+4. Nach Abschluss die ursprüngliche NPY-Datei über **SELECT FILE** erneut auswählen;
+   das Mesh wird automatisch mitgeladen.
+
+Alle NPY-Dateien werden nacheinander verarbeitet. XSens- und BVH-Gelenknamen werden
+automatisch zugeordnet; andere Skelette benötigen ein eigenes CLI-Mapping.
+Vollständige Exporte werden übersprungen, fehlerhafte Exporte gemeldet und erhalten.
+Das Schließen des Dialogs beendet den Auftrag nicht; das Backend muss weiterlaufen.
+
+Für `bhand_pull.npy`: **60 FPS**, **Meters**, **Left-handed (reflected axes)**.
+Auto erkennt bei dieser Aufnahme dieselben Werte. Bei bekannten Einheiten diese
+explizit wählen; Auto schätzt sie anhand erwachsener Körpermaße.
+
+[SMPL.md](SMPL.md) enthält Modell-Downloads, CLI-Aufrufe, Mapping, Exportpfade und
+technische Grenzen. Das Fitting nutzt Gelenkpositionen; die NPY-Quaternionen werden
+nicht verwendet. Lange Mesh-Aufnahmen benötigen viel Arbeitsspeicher, da der Viewer
+den vollständigen Export lädt (`bhand_pull`: etwa 1,03 GB).
 
 # Hotkeys
 

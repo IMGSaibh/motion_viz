@@ -1,5 +1,7 @@
-import al_clusterer
-from al_label_load import LabelLoader
+# import al_clusterer
+# from al_label_load import LabelLoader
+from src.backend.autolabel import al_clusterer
+from src.backend.autolabel.al_label_load import LabelLoader
 import numpy as np
 from pathlib import Path
 
@@ -7,9 +9,9 @@ from pathlib import Path
 if __name__ == "__main__":
 
     processor = LabelLoader(
-    label_root="data/labels",
-    motion_root="data/npy",
-    cache_root="data/labels"
+    label_root=Path("data/labels"),
+    motion_root=Path("data/npy"),
+    cache_root=Path("data/labels")
     )
     X, y, scaler = processor.load("andy_60_re.json")
 

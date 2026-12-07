@@ -3,6 +3,7 @@ import Button from '@mui/material/Button';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import FormControl from '@mui/material/FormControl';
+import Typography from '@mui/material/Typography';
 
 type Props = {
   motion_files: Array<{ type: string; name: string }>;
@@ -35,23 +36,33 @@ export function WidgetListFiles(props: Props) {
   return (
     <FormControl fullWidth size="small">
       <Button
+        title={props.motion_file_selected || 'SELECT FILE'}
         variant="outlined"
         onClick={handle_open}
         aria-haspopup="menu"
         aria-expanded={is_menu_open ? 'true' : undefined}
-        sx={{ justifyContent: 'flex-start', textTransform: 'none' }}
+        sx={{ justifyContent: 'flex-start', textTransform: 'none', minWidth: 0 }}
       >
-        {props.motion_file_selected || 'SELECT FILE'}
+        <Typography component="span" variant="inherit" noWrap>
+          {props.motion_file_selected || 'SELECT FILE'}
+        </Typography>
       </Button>
-      <Menu anchorEl={menu_anchor} open={is_menu_open} onClose={() => set_menu_anchor(null)}>
+      <Menu
+        anchorEl={menu_anchor}
+        open={is_menu_open}
+        onClose={() => set_menu_anchor(null)}
+        PaperProps={{ sx: { maxWidth: 'calc(100vw - 32px)' } }}
+      >
         <MenuItem onClick={() => handle_select('')}>
           <em>SELECT FILE</em>
         </MenuItem>
         {props.motion_files.map((file_obj) => {
           const fileNameOnly = file_obj.name.split('/').pop();
           return (
-            <MenuItem key={file_obj.name} onClick={() => handle_select(file_obj.name)}>
-              [{file_obj.type.toUpperCase()}] {fileNameOnly}
+            <MenuItem key={file_obj.name} title={file_obj.name} onClick={() => handle_select(file_obj.name)}>
+              <Typography component="span" variant="inherit" noWrap>
+                [{file_obj.type.toUpperCase()}] {fileNameOnly}
+              </Typography>
             </MenuItem>
           );
         })}
