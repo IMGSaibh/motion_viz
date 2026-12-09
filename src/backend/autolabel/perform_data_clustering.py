@@ -23,6 +23,7 @@ class PerformClustering:
         motion_root: str | Path | None = None,
         cache_root: str | Path | None = None,
         models_root: str | Path | None = None,
+        X_all = None,
     ) -> None:
         repo_root = Path(__file__).resolve().parents[3]
         self.label_root = Path(label_root) if label_root else repo_root / "data" / "labels"
@@ -36,6 +37,11 @@ class PerformClustering:
         self.pathname = "_".join(Path(f).stem for f in filenames)        
         self.X = X
         self.y = y
+        if X_all is not None:
+            self.X_cluster = X_all
+        else:
+            self.X_cluster = X
+
 
     def run(
         self,
@@ -48,7 +54,7 @@ class PerformClustering:
         """Fit, evaluate, and save one reducer/clusterer configuration."""
 
 
-        reduced_features, reducer_model = reducer.fit_transform(self.X)
+        reduced_features, reducer_model = reducer.fit_transform(self.X_cluster)
         clusterer.fit(reduced_features)
         cluster_labels = clusterer.predict(reduced_features)
         silhouette = clusterer.silhouette(reduced_features, cluster_labels)

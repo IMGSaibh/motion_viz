@@ -29,13 +29,13 @@ FILENAMES = [
 USE_PCA = False
 PCA_COMPONENTS = 6
 AUTOENCODER_CONFIG = {
-    "encoding_dim": 8,
-    "hidden_layers": (8,),
-    "epochs": 500,
+    "encoding_dim": 128,
+    "hidden_layers": (),
+    "epochs": 1,
     "batch_size": 32,
     "verbose": 1
 }
-KMEANS_N_CLUSTERS = 100
+KMEANS_N_CLUSTERS = 50
 MIN_CLUSTER_SIZE = 3
 PRECISION_THRESHOLD = 0.9
 RECALL_THRESHOLD = 0.1
@@ -50,10 +50,13 @@ def main() -> None:
     cache_root = label_root
 
     loader = LabelLoader(cache_root=cache_root, label_root=label_root, motion_root=motion_root)
-    loaded_files = loader.load(FILENAMES)
+    loaded_files = loader.load(FILENAMES,labelled_only = True)
     X,y = loader.get_data(loaded_files)
+
+    loaded_files = loader.load(FILENAMES,labelled_only = False)
+    X_all,_ = loader.get_data(loaded_files)
     
-    experiment = PerformClustering(filenames=FILENAMES, X=X, y=y)
+    experiment = PerformClustering(filenames=FILENAMES, X=X, y=y,X_all=X)
 
     reducer_type = "PCA" if USE_PCA else "AutoEncoder"
     reducer_parameters = (

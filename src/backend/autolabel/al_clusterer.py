@@ -36,10 +36,11 @@ class BaseReducer(ABC):
     def fit_transform(self, X: np.ndarray) -> Tuple[np.ndarray, Any]:
         """
         Reduce ``X`` and return a tuple ``(X_reduced, reducer_object)``.
-        ``reducer_object`` is whatever you need later to re‑use the model
+        ``reducer_object`` is whatever you need later to re-use the model
         (e.g. a fitted PCA instance or a Keras Model).
         """
         ...
+    
 
     @abstractmethod
     def save(self, reducer_obj: Any, out_dir: Path, stem: str) -> Path:
@@ -168,7 +169,7 @@ class AutoEncoderReducer(BaseReducer):
             validation_split=0.2,
             shuffle=True,
             verbose=self.verbose,
-            #callbacks=callbacks,
+            callbacks=callbacks,
         )
 
         encoder = Model(ae.input, ae.get_layer("bottleneck").output)
@@ -177,99 +178,8 @@ class AutoEncoderReducer(BaseReducer):
             X,
             batch_size=256,
             verbose=0
-        )
-
-        X_reconstructed = ae.predict(
-            X,
-            batch_size=256,
-            verbose=0
-        )
-
-        metrics = self.evaluate_quaternion_reconstruction(
-            X,
-            X_reconstructed
-        )
-
-        print("Mean angular error:   ", metrics["mean_error"])
-        print("Median angular error: ", metrics["median_error"])
-        print("95th percentile:      ", metrics["p95_error"])
-        print("Maximum error:        ", metrics["max_error"])
-
-        # -------------------------------------------------
-        # Evaluate reconstruction
-        # -------------------------------------------------
-
-        X_reconstructed = ae.predict(
-            X,
-            batch_size=256,
-            verbose=0
-        )
-
-        n_poses = X.shape[0]
-        n_joints = X.shape[1] // 4
-
-        q_true = X.reshape(n_poses, n_joints, 4)
-        q_pred = X_reconstructed.reshape(n_poses, n_joints, 4)
-
-        # Normalize
-        q_true = q_true / np.maximum(
-            np.linalg.norm(q_true, axis=-1, keepdims=True), 1e-8
-        )
-        q_pred = q_pred / np.maximum(
-            np.linalg.norm(q_pred, axis=-1, keepdims=True), 1e-8
-        )
-
-        # Angular errors
-        dot = np.abs(np.sum(q_true * q_pred, axis=-1))
-        dot = np.clip(dot, 0.0, 1.0)
-
-        angles = np.degrees(2.0 * np.arccos(dot))
-
-        # Overall worst rotation
-        worst_pose, worst_joint = np.unravel_index(
-            np.argmax(angles), angles.shape
-        )
-
-        print("\n--- Worst reconstruction ---")
-        print(f"Pose: {worst_pose}")
-        print(f"Joint: {worst_joint}")
-        print(f"Angular error: {angles[worst_pose, worst_joint]:.2f}°")
-
-        print("\nGround truth quaternion:")
-        print(q_true[worst_pose, worst_joint])
-
-        print("\nPredicted quaternion:")
-        print(q_pred[worst_pose, worst_joint])
-
-        # Per-joint maximum errors
-        joint_max_errors = np.max(angles, axis=0)
-
-        print("\n--- Maximum error per joint ---")
-        for j, error in enumerate(joint_max_errors):
-            print(f"Joint {j:3d}: {error:.2f}°")
-
-                # Per-joint statistics across all poses
-        joint_mean_errors = np.mean(angles, axis=0)
-        joint_std_errors = np.std(angles, axis=0)
-        joint_max_errors = np.max(angles, axis=0)
-        joint_median_errors = np.median(angles, axis=0)
-        joint_p95_errors = np.percentile(angles, 95, axis=0)
-
-        print("\n--- Reconstruction errors per joint (degrees) ---")
-        print(f"{'Joint':>6} {'Mean':>10} {'Std':>10} {'Median':>10} {'P95':>10} {'Max':>10}")
-
-        for j in range(n_joints):
-            print(
-                f"{j:6d} "
-                f"{joint_mean_errors[j]:10.2f} "
-                f"{joint_std_errors[j]:10.2f} "
-                f"{joint_median_errors[j]:10.2f} "
-                f"{joint_p95_errors[j]:10.2f} "
-                f"{joint_max_errors[j]:10.2f}"
-            )
-
+        ) 
             
-
         return X_red, ae
 
     # -----------------------------------------------------------------
@@ -792,8 +702,12 @@ class ClusterEvaluator(BaseClusterEvaluator):
     def _evaluate_one(self, cluster_labels: np.ndarray, cid: int) -> ClusterEval:
         mask = cluster_labels == cid
         size = int(mask.sum())
+        y_true = np.asarray(self.y_true)
+        labeled_mask = np.array([label not in (-1, "-1") for label in y_true])
+        labeled_cluster_mask = mask & labeled_mask
+        labeled_size = int(labeled_cluster_mask.sum())
 
-        if size < self.min_cluster_size:
+        if labeled_size < self.min_cluster_size:
             return ClusterEval(
                 cluster_id=cid,
                 size=size,
@@ -803,11 +717,11 @@ class ClusterEvaluator(BaseClusterEvaluator):
                 label_counts={},
             )
 
-        labels, counts = np.unique(self.y_true[mask], return_counts=True)
+        labels, counts = np.unique(y_true[labeled_cluster_mask], return_counts=True)
         dominant = labels[np.argmax(counts)]
         tp = int(counts.max())
-        fp = size - tp
-        fn = int((self.y_true == dominant).sum()) - tp
+        fp = labeled_size - tp
+        fn = int((y_true[labeled_mask] == dominant).sum()) - tp
         precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
         label_counts = dict(zip(labels, counts.astype(int)))

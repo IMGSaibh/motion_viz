@@ -27,19 +27,22 @@ FILENAMES = [
 PCA_COMPONENTS = (4,8,16)
 AUTOENCODER_CONFIGS = (   
 
+    {"encoding_dim": 32,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 32,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 32,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 64,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 64,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 64,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 128,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 128,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
+    {"encoding_dim": 128,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
 
 
 )
 
 KMEANS_CLUSTERS = (20,50,100,200)
 MIN_CLUSTER_SIZE = 5
-PRECISION_THRESHOLD = 0.98
+PRECISION_THRESHOLD = 0.9
 RECALL_THRESHOLD = 0.1
 RANDOM_STATE = 42
 N_REPEATS = 3

@@ -74,7 +74,7 @@ class LabelLoader:
         * where 
         * [0-2] are positions (x,y,z)
         * and
-        * [3-6] quaternions in w,x,y,z
+        * [3-6] quaternions in x,y,z,w
         """
         self._logger.debug("Reading motion data from %s", motion_path)
         try:
@@ -98,25 +98,29 @@ class LabelLoader:
        
         label_dict = self._load_label_json(json_path)
 
-        rows: List[dict] = []
+        labels_by_frame: List[Any] = [-1] * len(rotations)
+        methods_by_frame: List[Any] = [None] * len(rotations)
 
         for label in label_dict.get("labels", []):
             start = int(label["start_frame"])
             end = int(label["end_frame"])
-            # Grab the list of element IDs once – the original code kept it as a list.
             feature_ids = [cat["feature_id"] for cat in label["categories"]]
 
             for frame_nr in range(start, end+1):
-                rows.append(
-                    {
-                        "FILEPATH": str(json_path),
-                        "FRAME_INDEX": frame_nr,
-                        "ORIENTATION": rotations[frame_nr],
-                        "POSITION": positions[frame_nr],
-                        "LABEL": feature_ids,
-                        "ERGO_METHOD": label["ergo_method"],
-                    }
-                )
+                labels_by_frame[frame_nr] = feature_ids
+                methods_by_frame[frame_nr] = label["ergo_method"]
+
+        rows = [
+            {
+                "FILEPATH": str(json_path),
+                "FRAME_INDEX": frame_nr,
+                "ORIENTATION": rotations[frame_nr],
+                "POSITION": positions[frame_nr],
+                "LABEL": labels_by_frame[frame_nr],
+                "ERGO_METHOD": methods_by_frame[frame_nr],
+            }
+            for frame_nr in range(len(rotations))
+        ]
 
         df = pd.DataFrame(
             rows,
@@ -134,24 +138,43 @@ class LabelLoader:
         )
         return df
 
-    def _prepare_X_y(self, df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
+    def _prepare_X_y(
+        self,
+        df: pd.DataFrame,
+        labeled_only: bool
+    ) -> Tuple[np.ndarray, np.ndarray]:
 
-        # ``ORIENTATION`` holds a quaternion per row - we need to flatten it.
+        if labeled_only:
+            df = df[df["LABEL"].apply(
+                lambda x: not (isinstance(x, (int, np.integer)) and x == -1)
+            )].reset_index(drop=True)
+
+        # ORIENTATION holds a quaternion per row - flatten it
         X_raw = np.stack(df["ORIENTATION"].tolist()).astype(np.float64)
+        X_raw = X_raw.reshape(X_raw.shape[0], X_raw.shape[1] * X_raw.shape[2])
 
-        # flatten
-        X_raw = X_raw.reshape(X_raw.shape[0],X_raw.shape[1]*X_raw.shape[2])
-        
-        # One Hot encoded Labels. 8, since this the maximum per category label in RULA
-        df = al_utils.one_hot_encode_labels(df, 8)
-        y_raw = np.stack(df["ONEHOT"].tolist()).astype(np.int64)
+        labels = df["LABEL"].tolist()
+
+        labeled_indices = [
+            idx
+            for idx, label in enumerate(labels)
+            if not (isinstance(label, (int, np.integer)) and label == -1)
+        ]
+
+        category_count = len(labels[labeled_indices[0]]) if labeled_indices else 3
+
+        y_raw = np.zeros((len(df), category_count, 8), dtype=np.int64)
+
+        if labeled_indices:
+            labeled_df = al_utils.one_hot_encode_labels(df.iloc[labeled_indices], 8)
+            y_raw[labeled_indices] = np.stack(labeled_df["ONEHOT"].tolist())
 
         # quaternions do not need scaling
         return X_raw, y_raw
 
     def _load_dataframe(self, label_path: pathlib.Path, ignore_cache = False) -> pd.DataFrame:
         print(f"[LOADER] creating DataFrame for {label_path}")
-        cache_path = self.cache_root / f"{label_path.stem}.json.pkl"
+        cache_path = self.cache_root / f"{label_path.stem}.all_frames.json.pkl"
 
         if cache_path.is_file() and not ignore_cache :
             print(f"[LOADER] found cached Dataframe from {cache_path}")
@@ -178,7 +201,7 @@ class LabelLoader:
         df.to_pickle(cache_path)
         return df
 
-    def load(self, label_files: list[str | pathlib.Path], ignore_cache = False) -> Tuple[np.ndarray, np.ndarray, StandardScaler]:
+    def load(self, label_files: list[str | pathlib.Path], ignore_cache = False, labelled_only=True) -> Tuple[np.ndarray, np.ndarray, StandardScaler]:
 
         ret = []
         for label_file in label_files:
@@ -213,7 +236,7 @@ class LabelLoader:
                     print(f"[LOADER] could not create dataframe for {file_to_read}")
                 
                 if df is not None:
-                    X, y = self._prepare_X_y(df)
+                    X, y = self._prepare_X_y(df, labelled_only)
                     print(f"[LOADER] adding {len(X)} labelled frames.")
                     ret.append((X,y,file_to_read.stem))
         
@@ -226,7 +249,9 @@ class LabelLoader:
             y_flat = y.reshape(y.shape[0], -1)
             y_true = np.array(
                 [
-                    "_".join(map(str, al_utils.redo_one_hot(row, 8, 3)))
+                    "-1"
+                    if not np.any(row)
+                    else "_".join(map(str, al_utils.redo_one_hot(row, 8, 3)))
                     for row in y_flat
                 ]
             )
@@ -254,8 +279,10 @@ class LabelLoader:
             [
                 0, 1, 2, 3,       # Joint 0
                 28,29,30,31,   # Joint 7
-                48, 49, 50, 51,      # Joint 12
-                88, 89, 90, 91,      # Joint 22
+                48, 49, 50, 51,     
+                84,85,86,87,
+                88, 89, 90, 91,    
+                104,105,106,107, 
                 108, 109, 110, 111   # Joint 27
             ],
             axis=1
