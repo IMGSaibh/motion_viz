@@ -33,14 +33,12 @@ class BaseReducer(ABC):
     """Abstract reducer - subclasses must implement ``fit_transform``."""
 
     @abstractmethod
-    def fit_transform(self, X: np.ndarray) -> Tuple[np.ndarray, Any]:
-        """
-        Reduce ``X`` and return a tuple ``(X_reduced, reducer_object)``.
-        ``reducer_object`` is whatever you need later to re-use the model
-        (e.g. a fitted PCA instance or a Keras Model).
-        """
+    def fit(self, X: np.ndarray) -> np.ndarray:
         ...
-    
+
+    @abstractmethod  
+    def transform(self, X: np.ndarray, model: Any) ->  Any:
+        ...    
 
     @abstractmethod
     def save(self, reducer_obj: Any, out_dir: Path, stem: str) -> Path:
@@ -55,10 +53,14 @@ class PCAReducer(BaseReducer):
     n_components: int = 6
     random_state: int = 42
 
-    def fit_transform(self, X: np.ndarray) -> Tuple[np.ndarray, PCA]:
+    def fit(self, X: np.ndarray) -> PCA:
         pca = PCA(n_components=self.n_components, random_state=self.random_state)
-        X_red = pca.fit_transform(X)
-        return X_red, pca
+        pca.fit(X)       
+        return pca
+
+    def transform(self, X: np.ndarray, model: PCA) -> np.ndarray:        
+        X_red = pca.transform(X)
+        return X_red
 
     def save(self, reducer_obj: PCA, out_dir: Path, stem: str) -> Path:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -142,7 +144,7 @@ class AutoEncoderReducer(BaseReducer):
         return ae
 
     # -----------------------------------------------------------------
-    def fit_transform(self, X: np.ndarray) -> Tuple[np.ndarray, Model]:
+    def fit(self, X: np.ndarray) -> Model:
 
         callbacks = [
             EarlyStopping(
@@ -172,15 +174,20 @@ class AutoEncoderReducer(BaseReducer):
             callbacks=callbacks,
         )
 
-        encoder = Model(ae.input, ae.get_layer("bottleneck").output)
+        return ae
+       
 
-        X_red = encoder.predict(
+    def transform(self, X: np.ndarray, autoencoder: Model) -> np.ndarray:
+
+        encoder = Model(autoencoder.input, autoencoder.get_layer("bottleneck").output)
+
+        X_reduced = encoder.predict(
             X,
-            batch_size=256,
-            verbose=0
+            batch_size=self.batch_size,
+            verbose=self.verbose
         ) 
             
-        return X_red, ae
+        return X_reduced
 
     # -----------------------------------------------------------------
     def save(self, reducer_obj: Model, out_dir: Path, stem: str) -> Path:

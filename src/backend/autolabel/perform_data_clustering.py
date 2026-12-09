@@ -37,10 +37,8 @@ class PerformClustering:
         self.pathname = "_".join(Path(f).stem for f in filenames)        
         self.X = X
         self.y = y
-        if X_all is not None:
-            self.X_cluster = X_all
-        else:
-            self.X_cluster = X
+        self.X_all = X_all
+
 
 
     def run(
@@ -54,7 +52,8 @@ class PerformClustering:
         """Fit, evaluate, and save one reducer/clusterer configuration."""
 
 
-        reduced_features, reducer_model = reducer.fit_transform(self.X_cluster)
+        reducer_model = reducer.fit(self.X_all)
+        reduced_features = reducer.transform(self.X, reducer_model)
         clusterer.fit(reduced_features)
         cluster_labels = clusterer.predict(reduced_features)
         silhouette = clusterer.silhouette(reduced_features, cluster_labels)
