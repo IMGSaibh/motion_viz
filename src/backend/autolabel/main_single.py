@@ -1,78 +1,73 @@
 from __future__ import annotations
 
+import argparse
+import json
 from statistics import fmean, pstdev
 from pathlib import Path
+from typing import Any
 
 from backend.autolabel.al_clusterer import (
     AutoEncoderReducer,
     KMeansClusterer,
-    PCAReducer,
+    QuaternionPCAReducer,
 )
 from backend.autolabel.al_label_load import LabelLoader
-
 from backend.autolabel.perform_data_clustering import PerformClustering
 
-from backend.autolabel.al_clusterer import (
-    AutoEncoderReducer,
-    KMeansClusterer,
-    PCAReducer,
-    QuaternionPCAReducer,
-    QuaternionKMedoidsClusterer,
-    ClusterEvaluator
-)
 
-
-FILENAMES = ["/home/edscher/hack/motion_viz/data/npy/xsens_003_WS30_2023_10_04_cropped_fixed.npy","/home/edscher/hack/motion_viz/data/npy/xsens_002_WS20_2023_10_03_cropped.npy"]
-
-FILENAMES = [
-    "/home/edscher/hack/motion_viz/data/npy/"]
-
-USE_PCA = False
-PCA_COMPONENTS = 6
-AUTOENCODER_CONFIG = {
-    "encoding_dim": 128,
-    "hidden_layers": (),
-    "epochs": 500,
-    "batch_size": 32,
-    "verbose": 1
-}
-KMEANS_N_CLUSTERS = 50
-MIN_CLUSTER_SIZE = 3
-PRECISION_THRESHOLD = 0.9
-RECALL_THRESHOLD = 0.1
-RANDOM_STATE = 42
-N_REPEATS = 1
-
-
-def main() -> None:
+def main(config: dict[str, Any]) -> None:
     repo_root = Path(__file__).resolve().parents[3]
-    label_root = repo_root / "data" / "labels"
-    motion_root = repo_root / "data" / "npy"
-    cache_root = label_root
+    label_root = Path(config.get("label_root", repo_root / "data" / "labels"))
+    motion_root = Path(config.get("motion_root", repo_root / "data" / "npy"))
+    cache_root = Path(config.get("cache_root", label_root))
+    models_root = Path(config.get("models_root", Path(__file__).resolve().parent / "models"))
+    filenames = [
+        (repo_root / filename).resolve() if not Path(filename).is_absolute() else Path(filename)
+        for filename in config["filenames"]
+    ]
 
     loader = LabelLoader(cache_root=cache_root, label_root=label_root, motion_root=motion_root)
-    loaded_files = loader.load(FILENAMES,labelled_only = True)
-    X,y = loader.get_data(loaded_files)
+    loaded_files = loader.load(filenames, labelled_only=True)
+    X, y = loader.get_data(loaded_files)
 
-    loaded_files = loader.load(FILENAMES,labelled_only = False)
-    X_all,_ = loader.get_data(loaded_files)
+    loaded_files = loader.load(filenames, labelled_only=False)
+    X_all, _ = loader.get_data(loaded_files)
     
-    experiment = PerformClustering(filenames=FILENAMES, X=X, y=y,X_all=X)
+    experiment = PerformClustering(
+        filenames=filenames,
+        X=X,
+        y=y,
+        X_all=X_all,
+        label_root=label_root,
+        motion_root=motion_root,
+        cache_root=cache_root,
+        models_root=models_root,
+    )
 
-    reducer_type = "PCA" if USE_PCA else "AutoEncoder"
+    use_pca = config["use_pca"]
+    pca_components = config["pca_components"]
+    autoencoder_config = config["autoencoder_config"]
+    kmeans_n_clusters = config["kmeans_n_clusters"]
+    min_cluster_size = config["min_cluster_size"]
+    precision_threshold = config["precision_threshold"]
+    recall_threshold = config["recall_threshold"]
+    random_state_base = config["random_state"]
+    n_repeats = config["n_repeats"]
+
+    reducer_type = "PCA" if use_pca else "AutoEncoder"
     reducer_parameters = (
-        {"n_components": PCA_COMPONENTS} if USE_PCA else AUTOENCODER_CONFIG
+        {"n_components": pca_components} if use_pca else autoencoder_config
     )
     trial_results = []
 
-    for repeat in range(N_REPEATS):
+    for repeat in range(n_repeats):
         print(f"--- Repeat No.{repeat}")
-        random_state = RANDOM_STATE + repeat
+        random_state = random_state_base + repeat
         parameters = {
             **reducer_parameters,
             "random_state": random_state,
         }
-        if USE_PCA:
+        if use_pca:
             print(f"--- Using PCA")
             reducer = QuaternionPCAReducer(**parameters)
         else:
@@ -80,30 +75,28 @@ def main() -> None:
             reducer = AutoEncoderReducer(**parameters)
   
         clusterer = KMeansClusterer(
-        #clusterer = QuaternionKMedoidsClusterer(
-            n_clusters=KMEANS_N_CLUSTERS,
+            n_clusters=kmeans_n_clusters,
             random_state=random_state,
-            #max_iter = 300
         )
-        print(f"--- Clustering {KMEANS_N_CLUSTERS} clusters")
+        print(f"--- Clustering {kmeans_n_clusters} clusters")
         try:
             result = experiment.run(
                 reducer,
                 clusterer,
-                min_cluster_size=MIN_CLUSTER_SIZE,
-                precision_threshold=PRECISION_THRESHOLD,
-                recall_threshold=RECALL_THRESHOLD,
+                min_cluster_size=min_cluster_size,
+                precision_threshold=precision_threshold,
+                recall_threshold=recall_threshold,
             )
         except (ValueError, RuntimeError) as error:
-            print(f"Failed repeat {repeat + 1}/{N_REPEATS}: {error}")
+            print(f"Failed repeat {repeat + 1}/{n_repeats}: {error}")
             continue
 
         trial_results.append(result)
-        print(f"--- Completed repeat {repeat + 1}/{N_REPEATS}: {result['config_name']}")
+        print(f"--- Completed repeat {repeat + 1}/{n_repeats}: {result['config_name']}")
 
-    if len(trial_results) != N_REPEATS:
+    if len(trial_results) != n_repeats:
         raise RuntimeError(
-            f"--- Completed {len(trial_results)}/{N_REPEATS} repeats; "
+            f"--- Completed {len(trial_results)}/{n_repeats} repeats; "
             "cannot calculate a complete summary"
         )
 
@@ -118,7 +111,7 @@ def main() -> None:
     }
     print(
         f"\n--- {reducer_type}={reducer_parameters}, "
-        f"\n--- KMeans={KMEANS_N_CLUSTERS}, n={N_REPEATS}: "
+        f"\n--- KMeans={kmeans_n_clusters}, n={n_repeats}: "
         f"\n--- silhouette={means['silhouette']:.4f} +/- "
         f"{deviations['silhouette']:.4f}, "
         f"\n--- valid_clusters={means['valid_clusters']:.2f} +/- "
@@ -130,4 +123,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run one configured clustering experiment.")
+    parser.add_argument("--config", required=True, type=Path, help="Path to a JSON configuration file")
+    with parser.parse_args().config.open(encoding="utf-8") as config_file:
+        main(json.load(config_file))

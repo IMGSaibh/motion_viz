@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from itertools import product
+import argparse
+import json
 from statistics import fmean, pstdev
 from pathlib import Path
+from typing import Any
 
 from backend.autolabel.al_clusterer import (
     AutoEncoderReducer,
     KMeansClusterer,
-    PCAReducer,
     QuaternionPCAReducer,
-    QuaternionKMedoidsClusterer,
-    ClusterEvaluator
 )
 
 from backend.autolabel.al_label_load import LabelLoader
@@ -18,71 +17,51 @@ from backend.autolabel.al_label_load import LabelLoader
 from backend.autolabel.perform_data_clustering import PerformClustering
 
 
-FILENAMES = ["xsens_002_WS10_2023_09_21_cropped.json"]
-
-FILENAMES = [
-    "xsens_002_WS20_2023_10_03_cropped.json",
-    "xsens_003_WS20_2023_10_03_cropped.json",
-    "xsens_004_WS10_2023_10_03_cropped_m36.json",
-    "xsens_005_WS20_2023_10_03_cropped.json"
-]
-
-PCA_COMPONENTS = (4,8,16)
-AUTOENCODER_CONFIGS = (   
-
-    {"encoding_dim": 32,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 32,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
-
-    {"encoding_dim": 64,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 64,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
-
-    {"encoding_dim": 128,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 128,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
-
-
-)
-
-KMEANS_CLUSTERS = (20,50,100,200)
-MIN_CLUSTER_SIZE = 5
-PRECISION_THRESHOLD = 0.9
-RECALL_THRESHOLD = 0.1
-RANDOM_STATE = 42
-N_REPEATS = 3
-
-
-def main() -> None:
+def main(config: dict[str, Any]) -> None:
     
     repo_root = Path(__file__).resolve().parents[3]
-    label_root = repo_root / "data" / "labels"
-    motion_root = repo_root / "data" / "npy"
-    cache_root = label_root
-
-    FILENAMES = [motion_root]
+    label_root = Path(config.get("label_root", repo_root / "data" / "labels"))
+    motion_root = Path(config.get("motion_root", repo_root / "data" / "npy"))
+    cache_root = Path(config.get("cache_root", label_root))
+    models_root = Path(config.get("models_root", Path(__file__).resolve().parent / "models"))
+    filenames = [
+        (repo_root / filename).resolve() if not Path(filename).is_absolute() else Path(filename)
+        for filename in config["filenames"]
+    ]
 
     loader = LabelLoader(cache_root=cache_root, label_root=label_root, motion_root=motion_root)
-    loaded_files = loader.load(FILENAMES, labelled_only = True)
-    X,y = loader.get_data(loaded_files)
+    loaded_files = loader.load(filenames, labelled_only=True)
+    X, y = loader.get_data(loaded_files)
 
 
-    loaded_files = loader.load(FILENAMES,labelled_only = False)
-    X_all,_ = loader.get_data(loaded_files)
+    loaded_files = loader.load(filenames, labelled_only=False)
+    X_all, _ = loader.get_data(loaded_files)
 
     
-    experiment = PerformClustering(filenames=FILENAMES, X=X, y=y, X_all=X)
+    experiment = PerformClustering(
+        filenames=filenames,
+        X=X,
+        y=y,
+        X_all=X_all,
+        label_root=label_root,
+        motion_root=motion_root,
+        cache_root=cache_root,
+        models_root=models_root,
+    )
     results = []
     reducer_configs = (
         [
             ("PCA", {"n_components": components})
-            for components in PCA_COMPONENTS
+            for components in config["pca_components"]
         ]
-        + [("AutoEncoder", config) for config in AUTOENCODER_CONFIGS]
+        + [("AutoEncoder", parameters) for parameters in config["autoencoder_configs"]]
     )
 
     for reducer_type, reducer_parameters in reducer_configs:
-        for clusters in KMEANS_CLUSTERS:
+        for clusters in config["kmeans_clusters"]:
             trial_results = []
-            for repeat in range(N_REPEATS):
-                random_state = RANDOM_STATE + repeat
+            for repeat in range(config["n_repeats"]):
+                random_state = config["random_state"] + repeat
                 parameters = {
                     **reducer_parameters,
                     "random_state": random_state,
@@ -100,9 +79,9 @@ def main() -> None:
                         experiment.run(
                             reducer,
                             clusterer,
-                            min_cluster_size=MIN_CLUSTER_SIZE,
-                            precision_threshold=PRECISION_THRESHOLD,
-                            recall_threshold=RECALL_THRESHOLD,
+                            min_cluster_size=config["min_cluster_size"],
+                            precision_threshold=config["precision_threshold"],
+                            recall_threshold=config["recall_threshold"],
                         )
                     )
                 except (ValueError, RuntimeError) as error:
@@ -111,10 +90,10 @@ def main() -> None:
                         f"KMeans={clusters}, repeat={repeat + 1}/{N_REPEATS}: {error}"
                     )
 
-            if len(trial_results) != N_REPEATS:
+            if len(trial_results) != config["n_repeats"]:
                 print(
                     f"Skipped summary for {reducer_type}={reducer_parameters}, "
-                    f"KMeans={clusters}: completed {len(trial_results)}/{N_REPEATS} repeats"
+                    f"KMeans={clusters}: completed {len(trial_results)}/{config['n_repeats']} repeats"
                 )
                 continue
 
@@ -141,7 +120,7 @@ def main() -> None:
             results.append(summary)
             print(
                 f"[GRID] {reducer_type}={reducer_parameters}, KMeans={clusters}, "
-                f"n={N_REPEATS}: "
+                f"n={config['n_repeats']}: "
                 f"silhouette={means['silhouette']:.4f} +/- "
                 f"{deviations['silhouette']:.4f}, "
                 f"valid_clusters={means['valid_clusters']:.2f} +/- "
@@ -201,4 +180,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run a configured clustering grid search.")
+    parser.add_argument("--config", required=True, type=Path, help="Path to a JSON configuration file")
+    with parser.parse_args().config.open(encoding="utf-8") as config_file:
+        main(json.load(config_file))

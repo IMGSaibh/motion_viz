@@ -1,0 +1,21 @@
+{
+  "filenames": [
+    "data/npy/xsens_003_WS20_2023_10_03_cropped.npy",
+    "data/npy/xsens_002_WS20_2023_10_03_cropped.npy"
+  ],
+  "use_pca": false,
+  "pca_components": 6,
+  "autoencoder_config": {
+    "encoding_dim": 128,
+    "hidden_layers": [],
+    "epochs": 500,
+    "batch_size": 32,
+    "verbose": 1
+  },
+  "kmeans_n_clusters": 50,
+  "min_cluster_size": 3,
+  "precision_threshold": 0.9,
+  "recall_threshold": 0.1,
+  "random_state": 42,
+  "n_repeats": 1
+}
