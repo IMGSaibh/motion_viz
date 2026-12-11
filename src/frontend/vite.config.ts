@@ -20,14 +20,20 @@ export default defineConfig(async () => {
     },
 
     server: {
+      host: '0.0.0.0',
       port: 5173,
       open: true,
       proxy: {
-        '/api': {
-          target: 'http://127.0.0.1:8000',
-          changeOrigin: true,
-          secure: false
-        }
+        '/api_list_files': 'http://127.0.0.1:8000',
+        '/api_file_upload': 'http://127.0.0.1:8000',
+        '/api_file_delete': 'http://127.0.0.1:8000',
+        '/api_motion_descriptor': 'http://127.0.0.1:8000',
+        '/api_motionstack': 'http://127.0.0.1:8000',
+        '/api_save_labels': 'http://127.0.0.1:8000',
+        '/api_download_labels': 'http://127.0.0.1:8000',
+        '/api_label_load': 'http://127.0.0.1:8000',
+        '/data': 'http://127.0.0.1:8000',
+        '/favicon.ico': 'http://127.0.0.1:8000'
       }
     },
 

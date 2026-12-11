@@ -274,18 +274,5 @@ class LabelLoader:
         
         # remove global orientation
         #X = X[:, 4:]
-        X = np.delete(
-            X,
-            [
-                0, 1, 2, 3,       # Joint 0
-                28,29,30,31,   # Joint 7
-                48, 49, 50, 51,     
-                84,85,86,87,
-                88, 89, 90, 91,    
-                104,105,106,107, 
-                108, 109, 110, 111   # Joint 27
-            ],
-            axis=1
-        )
-
+        X = al_utils.removeJointsFromFeatures(X)
         return X,y

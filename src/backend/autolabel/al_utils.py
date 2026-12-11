@@ -5,6 +5,21 @@ from sklearn.preprocessing import StandardScaler
 # --------------------------------------------------------------------------- #
 # Helper – simple wrapper around StandardScaler (kept public for re‑use)
 # --------------------------------------------------------------------------- #
+def removeJointsFromFeatures(joints_flat):
+    joints_flat = np.delete(
+        joints_flat,
+        [
+            0, 1, 2, 3,       # Joint 0
+            28,29,30,31,   # Joint 7
+            48, 49, 50, 51,     
+            84,85,86,87,
+            88, 89, 90, 91,    
+            104,105,106,107, 
+            108, 109, 110, 111   # Joint 27
+        ],
+        axis=1
+    )
+    return joints_flat
 
 def posture_distance(p1, p2, weights=None):
     """
@@ -16,7 +31,7 @@ def posture_distance(p1, p2, weights=None):
         distances = distances * weights
 
     return np.sum(distances ** 2)
-    
+
 def quaternion_distance(q1, q2):
     """
     Geodesic distance between two quaternions.

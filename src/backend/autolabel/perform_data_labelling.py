@@ -1,11 +1,51 @@
 import argparse
 import json
 import pickle
+import tempfile
+import zipfile
 from pathlib import Path
 
 import numpy as np
-
+from backend.autolabel import al_utils
 from al_label_load import LabelLoader
+
+
+def load_autoencoder_for_inference(model_path: Path):
+    from tensorflow.keras.models import load_model
+
+    with zipfile.ZipFile(model_path, "r") as archive:
+        model_config = json.loads(archive.read("config.json"))
+
+    patched = False
+    for layer in model_config.get("config", {}).get("layers", []):
+        layer_config = layer.get("config", {})
+        input_shape = layer.get("build_config", {}).get("input_shape")
+        if (
+            layer.get("class_name") == "Lambda"
+            and "output_shape" not in layer_config
+            and input_shape
+            and len(input_shape) == 2
+            and input_shape[-1] % 4 == 0
+        ):
+            layer_config["output_shape"] = [input_shape[-1] // 4, 4]
+            patched = True
+
+    if not patched:
+        return load_model(model_path, compile=False, safe_mode=False)
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        compatible_path = Path(temp_dir) / model_path.name
+        with zipfile.ZipFile(model_path, "r") as source, zipfile.ZipFile(
+            compatible_path, "w"
+        ) as compatible:
+            for item in source.infolist():
+                contents = (
+                    json.dumps(model_config).encode("utf-8")
+                    if item.filename == "config.json"
+                    else source.read(item.filename)
+                )
+                compatible.writestr(item, contents)
+        return load_model(compatible_path, compile=False, safe_mode=False)
 
 
 if __name__ == "__main__":
@@ -62,6 +102,9 @@ if __name__ == "__main__":
         parser.error(f"motion data has an invalid shape: {rotations.shape}")
     features = rotations.reshape(rotations.shape[0], -1)
 
+    features = al_utils.removeJointsFromFeatures(features)
+
+
     reducer_config = config["reducer"]
     reducer_path = config_dir / reducer_config["artifact"]
     print(f"Reducing {len(features)} frames with {reducer_config['type']}...")
@@ -70,9 +113,12 @@ if __name__ == "__main__":
             reducer = pickle.load(reducer_file)
         reduced_features = reducer.transform(features)
     elif reducer_config["type"] == "AutoEncoderReducer":
+        
         from tensorflow.keras.models import Model, load_model
 
-        autoencoder = load_model(reducer_path, compile=False)
+        #autoencoder = load_autoencoder_for_inference(reducer_path)
+        autoencoder = load_model(reducer_path, safe_mode=False, compile=False)
+
         encoder = Model(
             inputs=autoencoder.input,
             outputs=autoencoder.get_layer("bottleneck").output,

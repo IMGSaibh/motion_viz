@@ -8,6 +8,9 @@ from backend.autolabel.al_clusterer import (
     AutoEncoderReducer,
     KMeansClusterer,
     PCAReducer,
+    QuaternionPCAReducer,
+    QuaternionKMedoidsClusterer,
+    ClusterEvaluator
 )
 
 from backend.autolabel.al_label_load import LabelLoader
@@ -29,11 +32,10 @@ AUTOENCODER_CONFIGS = (
 
     {"encoding_dim": 32,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 32,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 32,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 64,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
+
     {"encoding_dim": 64,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 64,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
-    {"encoding_dim": 128,  "hidden_layers": (16,8,), "epochs": 500,  "batch_size": 32},
+
     {"encoding_dim": 128,  "hidden_layers": (8,), "epochs": 500,  "batch_size": 32},
     {"encoding_dim": 128,  "hidden_layers": (), "epochs": 500,  "batch_size": 32},
 
@@ -58,10 +60,15 @@ def main() -> None:
     FILENAMES = [motion_root]
 
     loader = LabelLoader(cache_root=cache_root, label_root=label_root, motion_root=motion_root)
-    loaded_files = loader.load(FILENAMES, ignore_cache=True)
+    loaded_files = loader.load(FILENAMES, labelled_only = True)
     X,y = loader.get_data(loaded_files)
+
+
+    loaded_files = loader.load(FILENAMES,labelled_only = False)
+    X_all,_ = loader.get_data(loaded_files)
+
     
-    experiment = PerformClustering(filenames=FILENAMES, X=X, y=y)
+    experiment = PerformClustering(filenames=FILENAMES, X=X, y=y, X_all=X)
     results = []
     reducer_configs = (
         [
@@ -81,7 +88,7 @@ def main() -> None:
                     "random_state": random_state,
                 }
                 if reducer_type == "PCA":
-                    reducer = PCAReducer(**parameters)
+                    reducer = QuaternionPCAReducer(**parameters)
                 else:
                     reducer = AutoEncoderReducer(**parameters)
                 clusterer = KMeansClusterer(

@@ -16,6 +16,7 @@ from backend.autolabel.al_clusterer import (
     AutoEncoderReducer,
     KMeansClusterer,
     PCAReducer,
+    QuaternionPCAReducer,
     QuaternionKMedoidsClusterer,
     ClusterEvaluator
 )
@@ -31,7 +32,7 @@ PCA_COMPONENTS = 6
 AUTOENCODER_CONFIG = {
     "encoding_dim": 128,
     "hidden_layers": (),
-    "epochs": 1,
+    "epochs": 500,
     "batch_size": 32,
     "verbose": 1
 }
@@ -73,7 +74,7 @@ def main() -> None:
         }
         if USE_PCA:
             print(f"--- Using PCA")
-            reducer = PCAReducer(**parameters)
+            reducer = QuaternionPCAReducer(**parameters)
         else:
             print(f"--- Using AE")
             reducer = AutoEncoderReducer(**parameters)

@@ -24,6 +24,7 @@ import tensorflow as tf
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
 
 from dataclasses import dataclass, field
+from scipy.spatial.transform import Rotation as R
 
 
 # ------------------------------------------------------------------- #
@@ -70,6 +71,191 @@ class PCAReducer(BaseReducer):
         return path
 
 
+@dataclass
+class QuaternionPCAReducer(BaseReducer):
+    n_components: int = 6
+    random_state: int = 42
+
+    @staticmethod
+    def _quat_inverse(q: np.ndarray) -> np.ndarray:
+        """
+        Quaternion inverse for unit quaternions.
+
+        Parameters
+        ----------
+        q : (..., 4)
+            Quaternion in (x,y,z,w) format.
+        """
+        q_inv = q.copy()
+        q_inv[..., :3] *= -1.0
+        return q_inv
+
+    @staticmethod
+    def _quat_multiply(q1: np.ndarray, q2: np.ndarray) -> np.ndarray:
+        """
+        Quaternion multiplication.
+
+        Parameters
+        ----------
+        q1, q2 : (...,4)
+            Quaternions in (x,y,z,w) format.
+        """
+        x1, y1, z1, w1 = np.moveaxis(q1, -1, 0)
+        x2, y2, z2, w2 = np.moveaxis(q2, -1, 0)
+
+        return np.stack(
+            [
+                w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+                w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+                w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+                w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+            ],
+            axis=-1,
+        )
+
+    @staticmethod
+    def _quat_log(q: np.ndarray) -> np.ndarray:
+        """
+        Logarithmic map from S³ to tangent space.
+
+        Parameters
+        ----------
+        q : (...,4)
+            Unit quaternion (x,y,z,w)
+
+        Returns
+        -------
+        (...,3)
+            Tangent-space coordinates.
+        """
+        q = q / np.linalg.norm(q, axis=-1, keepdims=True)
+
+        xyz = q[..., :3]
+        w = np.clip(q[..., 3], -1.0, 1.0)
+
+        sin_half_theta = np.linalg.norm(xyz, axis=-1)
+        theta = 2.0 * np.arctan2(sin_half_theta, w)
+
+        out = np.zeros_like(xyz)
+
+        mask = sin_half_theta > 1e-8
+
+        out[mask] = (
+            xyz[mask]
+            / sin_half_theta[mask, None]
+            * theta[mask, None]
+        )
+
+        return out
+
+    def _compute_reference_quaternions(
+        self,
+        X: np.ndarray,
+    ) -> np.ndarray:
+        """
+        Compute one reference quaternion per joint.
+        """
+        n_joints = X.shape[1] // 4
+
+        quats = X.reshape(-1, n_joints, 4)
+
+        refs = []
+
+        for joint_idx in range(n_joints):
+            q = quats[:, joint_idx]
+
+            ref = q[0]
+
+            dots = np.sum(q * ref, axis=-1)
+
+            q = q * np.where(dots[:, None] < 0.0, -1.0, 1.0)
+
+            mean_q = np.mean(q, axis=0)
+            mean_q /= np.linalg.norm(mean_q)
+
+            refs.append(mean_q)
+
+        return np.stack(refs)
+
+    def _to_tangent_space(
+        self,
+        X: np.ndarray,
+        ref_quats: np.ndarray,
+    ) -> np.ndarray:
+        """
+        Convert flattened quaternion features
+        to flattened tangent-space vectors.
+        """
+        n_samples = X.shape[0]
+        n_joints = X.shape[1] // 4
+
+        quats = X.reshape(n_samples, n_joints, 4)
+
+        dots = np.sum(
+            quats * ref_quats[None],
+            axis=-1,
+            keepdims=True,
+        )
+
+        signs = np.where(dots < 0.0, -1.0, 1.0)
+
+        quats = quats * signs
+
+        q_rel = self._quat_multiply(
+            self._quat_inverse(ref_quats[None]),
+            quats,
+        )
+
+        tangent = self._quat_log(q_rel)
+
+        return tangent.reshape(n_samples, n_joints * 3)
+
+    def fit(self, X: np.ndarray) -> dict:
+        ref_quats = self._compute_reference_quaternions(X)
+
+        X_tangent = self._to_tangent_space(
+            X,
+            ref_quats,
+        )
+
+        pca = PCA(
+            n_components=self.n_components,
+            random_state=self.random_state,
+        )
+
+        pca.fit(X_tangent)
+
+        return {
+            "pca": pca,
+            "ref_quats": ref_quats,
+        }
+
+    def transform(
+        self,
+        X: np.ndarray,
+        model: dict,
+    ) -> np.ndarray:
+        X_tangent = self._to_tangent_space(
+            X,
+            model["ref_quats"],
+        )
+
+        return model["pca"].transform(X_tangent)
+
+    def save(
+        self,
+        reducer_obj: dict,
+        out_dir: Path,
+        stem: str,
+    ) -> Path:
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        path = out_dir / f"{stem}_quat_pca.pkl"
+
+        with path.open("wb") as file:
+            pickle.dump(reducer_obj, file)
+
+        return path
 # ------------------------------------------------------------------- #
 # Auto‑Encoder implementation (TensorFlow / Keras)
 # ------------------------------------------------------------------- #
@@ -129,13 +315,14 @@ class AutoEncoderReducer(BaseReducer):
         out = Dense(input_dim)(x)
 
         # custom normalization layer to produce normalized quaternions
-        out = tf.keras.layers.Lambda(
-            lambda t: tf.math.l2_normalize(
-                tf.reshape(t, (-1, input_dim // 4, 4)),
-                axis=-1,
-                epsilon=1e-7
-            )
-        )(out)
+        #out = tf.keras.layers.Lambda(
+        #    lambda t: tf.math.l2_normalize(
+        #        tf.reshape(t, (-1, input_dim // 4, 4)),
+        #        axis=-1,
+        #        epsilon=1e-7
+        #    ),
+        #    output_shape=(input_dim // 4, 4),
+        #)(out)
 
         out = tf.keras.layers.Flatten()(out)
 
@@ -194,6 +381,12 @@ class AutoEncoderReducer(BaseReducer):
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / f"{stem}_ae.keras"
         reducer_obj.save(path)
+
+        from tensorflow.keras.models import Model, load_model
+
+        #autoencoder = load_autoencoder_for_inference(reducer_path)
+        autoencoder = load_model(path, safe_mode=False, compile=False)
+
         return path
 
     def evaluate_quaternion_reconstruction(self, y_true, y_pred):
