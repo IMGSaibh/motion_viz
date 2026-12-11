@@ -23,6 +23,7 @@ type ThreeJSEngineContext = {
   is_playing: boolean;
   has_smpl_mesh: boolean;
   set_mesh_wireframe: (enabled: boolean) => void;
+  set_mesh_opacity: (opacity: number) => void;
   set_motion_visibility: (mesh_visible: boolean, skeleton_visible: boolean) => void;
 };
 
@@ -89,6 +90,10 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
     [sync_is_playing],
   );
 
+  const set_mesh_opacity = useCallback((opacity: number): void => {
+    threejs_mngr_ref.current?.set_mesh_opacity(opacity);
+  }, []);
+
   const set_mesh_wireframe = useCallback((enabled: boolean): void => {
     threejs_mngr_ref.current?.set_mesh_wireframe(enabled);
   }, []);
@@ -144,6 +149,7 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
 
   const value = useMemo<ThreeJSEngineContext>(
     () => ({
+      set_mesh_opacity,
       set_mesh_wireframe,
       set_motion_visibility,
       threejs_scene_ref,
@@ -169,6 +175,7 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
       has_smpl_mesh,
     }),
     [
+      set_mesh_opacity,
       set_mesh_wireframe,
       set_motion_visibility,
       selected_motion,
@@ -186,6 +193,7 @@ export function ThreeJSEngineProvider({ children }: { children: React.ReactNode 
       print_scene_components,
       get_thumbnail_for_frame,
       is_playing,
+      has_smpl_mesh,
     ],
   );
 

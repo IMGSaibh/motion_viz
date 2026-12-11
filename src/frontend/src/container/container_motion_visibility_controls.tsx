@@ -4,7 +4,14 @@ import { use_three_js_engine_ctx } from '@/context/context_three_js_engine';
 import { PresenterMotionVisibilityControls } from '@/components/presenter/presenter_motion_visibility_control';
 
 export function ContainerMotionVisibilityControls() {
-  const { set_motion_visibility, set_mesh_wireframe, has_smpl_mesh } = use_three_js_engine_ctx();
+  const { set_motion_visibility, set_mesh_wireframe, set_mesh_opacity, has_smpl_mesh } = use_three_js_engine_ctx();
+
+  const [mesh_opacity, set_mesh_opacity_value] = useState(1);
+
+  function change_mesh_opacity(opacity: number): void {
+    set_mesh_opacity_value(opacity);
+    set_mesh_opacity(opacity);
+  }
 
   const [mesh_visible, set_mesh_visible] = useState(true);
   const [skeleton_visible, set_skeleton_visible] = useState(true);
@@ -45,6 +52,8 @@ export function ContainerMotionVisibilityControls() {
         wireframe={wireframe}
         on_toggle_wireframe={toggle_wireframe}
         mesh_visible={mesh_visible}
+        mesh_opacity={mesh_opacity}
+        on_mesh_opacity_change={change_mesh_opacity}
         skeleton_visible={skeleton_visible}
         on_toggle_mesh={toggle_mesh}
         on_toggle_skeleton={toggle_skeleton}

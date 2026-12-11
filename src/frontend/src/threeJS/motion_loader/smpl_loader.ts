@@ -83,6 +83,18 @@ export class SMPL_loader {
     return this.mesh !== null;
   }
 
+  set_opacity(opacity: number): void {
+    if (!this.mesh) return;
+    const material = this.mesh.material;
+    const transparent = opacity < 1;
+    if (material.transparent !== transparent) {
+      material.transparent = transparent;
+      material.needsUpdate = true;
+    }
+    material.opacity = opacity;
+    material.depthWrite = !transparent;
+  }
+
   set_wireframe(enabled: boolean): void {
     if (this.mesh) this.mesh.material.wireframe = enabled;
   }

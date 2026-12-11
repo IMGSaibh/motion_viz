@@ -183,6 +183,10 @@ export class NPY_loader {
     return this.smpl_loader.has_mesh();
   }
 
+  set_mesh_opacity(opacity: number): void {
+    this.smpl_loader.set_opacity(opacity);
+  }
+
   set_mesh_wireframe(enabled: boolean): void {
     this.smpl_loader.set_wireframe(enabled);
   }

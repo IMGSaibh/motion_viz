@@ -38,6 +38,7 @@ export class ThreeJSEngine {
 
   private mesh_visible = true;
   private mesh_wireframe = false;
+  private mesh_opacity = 1;
   private skeleton_visible = true;
 
   private scene: Scene;
@@ -128,10 +129,17 @@ export class ThreeJSEngine {
     }
     this.set_motion_visibility(this.mesh_visible, this.skeleton_visible);
     this.set_mesh_wireframe(this.mesh_wireframe);
+    this.set_mesh_opacity(this.mesh_opacity);
   }
 
   has_smpl_mesh(): boolean {
     return this.npy_loader?.has_smpl_mesh() ?? false;
+  }
+
+  set_mesh_opacity(opacity: number): void {
+    if (!Number.isFinite(opacity)) return;
+    this.mesh_opacity = Math.max(0, Math.min(1, opacity));
+    this.npy_loader?.set_mesh_opacity(this.mesh_opacity);
   }
 
   set_mesh_wireframe(enabled: boolean): void {
